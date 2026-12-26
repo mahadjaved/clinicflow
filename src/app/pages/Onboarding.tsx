@@ -79,7 +79,7 @@ export function Onboarding() {
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-1.5 lg:grid-cols-[300px_minmax(0,1fr)]">
         <aside className="rounded-3xl bg-ink p-5 text-white lg:sticky lg:top-1.5 lg:h-[calc(100dvh-12px)]">
           <div className="flex items-center gap-2.5"><LogoMark /><span className="font-semibold tracking-[-0.03em]">ClinicFlow</span></div>
-          {!live && <p className="mt-4 inline-block rounded-full bg-lime px-3 py-1 text-[11px] font-semibold text-ink">Development preview</p>}
+          {!live && <p className="mt-4 inline-block rounded-full bg-lime px-3 py-1 text-[11px] font-semibold text-ink">Preview</p>}
           <p className="mt-4 text-2xl font-medium leading-tight tracking-[-0.04em] lg:text-3xl">Set up your clinic.</p>
           <ol className="mt-5 flex gap-1.5 lg:block lg:space-y-1">
             {STEPS.map((s, i) => (

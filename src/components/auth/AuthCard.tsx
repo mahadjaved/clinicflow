@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { demoAvailable, startDemoSession } from "../../app/access";
 import { checkSession, useSession } from "../../app/session";
 import { navigate } from "../../router";
 import { INSTAGRAM_START } from "../../services/authService";
+import { openDemo } from "../../services/clinic/database";
 import { Arrow, LogoMark } from "../brand";
 import AuthMessage from "./AuthMessage";
 import InstagramAuthButton from "./InstagramAuthButton";
@@ -81,6 +81,15 @@ export default function AuthCard({ title, description, notice, submitLabel, busy
       {session.instagram && instagramLabel && (
         <div className="mt-3"><InstagramAuthButton label={instagramLabel} loading={false} onClick={() => window.location.assign(INSTAGRAM_START)} /></div>
       )}
+      {leaveIfSignedIn && (
+        <div className="mt-3">
+          <button type="button" disabled={busy} onClick={() => { openDemo(); navigate("/app/dashboard"); }}
+            className="min-h-12 w-full rounded-full border border-ink/15 px-6 text-[15px] font-medium transition-colors hover:border-ink hover:bg-paper disabled:opacity-50">
+            Explore the demo
+          </button>
+          <p className="mt-2 text-center text-xs text-ink/55">Made-up sample data. No account needed.</p>
+        </div>
+      )}
       {footnote}
 
       {switcher && (
@@ -88,11 +97,6 @@ export default function AuthCard({ title, description, notice, submitLabel, busy
           <p className="text-[13px] text-ink/65">{switcher.prompt}</p>
           <a href={switcher.href} className="rounded-full bg-white px-4 py-2 text-[13px] font-semibold transition-colors hover:bg-ink hover:text-white">{switcher.label}</a>
         </div>
-      )}
-      {demoAvailable && (
-        <p className="mt-4 text-center text-xs text-ink/55">
-          Development only: <button type="button" className="font-semibold text-ink underline underline-offset-2" onClick={() => { startDemoSession(); navigate("/app/dashboard"); }}>open the demo with sample data</button>
-        </p>
       )}
     </div>
   );

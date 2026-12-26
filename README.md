@@ -54,7 +54,7 @@ To look around with fictional data and one login for each role, run this and use
 npm run sample-clinic
 ```
 
-In development, the login page also has **open the demo with sample data**. That demo needs no login and stays in your browser.
+The login and signup pages also have **Explore the demo**, on the live site too. It opens the portal with fictional data, needs no account, and keeps any changes in the visitor's own browser. It never reads or changes real clinic data.
 
 ### Commands
 

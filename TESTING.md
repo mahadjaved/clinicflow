@@ -12,11 +12,12 @@ Run in headless Chromium against the production build (`npm start`). The scripts
 - Each of the five roles on all 14 portal pages: pages outside the role are refused, and the menu matches.
 - As an admin: register, book, take a payment, add a lead, save a reply, change settings, lose the connection and get it back.
 - Login, signup, login link and four portal pages at 320px: no sideways overflow.
+- The demo button (14 more checks): opens sample data without an account or a server, sends nothing but a "who is signed in" question, never mixes with a real account, and stops when you leave it.
 - Backup and password reset tools, and opening a backup as the live database.
 
 # Demo mode
 
-The checks below use the development demo with a fixed clock and seeded data.
+The checks below use the demo with a fixed clock and seeded data.
 
 ## Acceptance tests: 86 checks, all passing
 
@@ -29,7 +30,7 @@ The checks below use the development demo with a fixed clock and seeded data.
 | 14-16 | Lead notes, staff, follow-up and conversion; duplicate conversion refused; inbox reply and unread badge |
 | 17-21 | Appointment settings change booking; reload; logout; reset and restore; onboarding draft and resume |
 | 22 | 34 addresses at 320, 375, 390, 430, 768, 1024, 1280, 1440 and 1920px: no page errors, no sideways overflow |
-| 23-24 | `npm run build` passes; portal addresses go to login when signed out; no demo in production |
+| 23-24 | `npm run build` passes; portal addresses go to login when signed out; the demo opens only from its button |
 
 Also checked: blocked storage, damaged storage, CSV export, Escape and focus return, mobile inbox navigation.
 

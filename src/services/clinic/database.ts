@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { hasDemoSession, startDemoSession } from "../../app/access";
 import { setExecutor, type Change } from "./kernel";
 import { buildEmptyDatabase, buildSeedDatabase } from "./seed";
 import type { Database } from "./types";
@@ -6,8 +7,8 @@ import type { Database } from "./types";
 /**
  * The clinic data every screen reads. It has two modes:
  *   live  signed in: the server owns the data, and this is the copy it sent.
- *   demo  development only: fictional data in localStorage, no sign-in.
- * Production builds never use the demo mode.
+ *   demo  no sign-in: fictional data in localStorage, never sent anywhere.
+ * Without a sign-in or an open demo, there is no data and nothing can be saved.
  */
 export const STORAGE_KEY = "clinicflow_mock_db_v1";
 
@@ -27,7 +28,7 @@ function isDatabase(value: unknown): value is Database {
 }
 
 function read(): Snapshot {
-  if (!import.meta.env.DEV) return { db: buildEmptyDatabase(), problem: "" };
+  if (!hasDemoSession()) return { db: buildEmptyDatabase(), problem: "" };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw === null) {
@@ -97,7 +98,14 @@ export function endLive() {
   publish(null);
 }
 
-/* ── development demo ─────────────────────────────────────────────────── */
+/* ── demo ─────────────────────────────────────────────────── */
+
+/** Opens the demo. Someone who is signed in keeps their real clinic. */
+export function openDemo() {
+  if (live) return;
+  startDemoSession();
+  publish(null);
+}
 
 /** Applies a change atomically: if `change` throws, nothing is saved. */
 function mutate(change: Change) {
@@ -114,7 +122,8 @@ function mutate(change: Change) {
 }
 
 async function runDemo(_name: string, _args: unknown[], change: Change, { instant }: { instant?: boolean }) {
-  if (!import.meta.env.DEV) throw new Error("You’re signed out. Log in to continue.");
+  // A signed-in page whose session just ended must not save real details into the demo.
+  if (!hasDemoSession()) throw new Error("You’re signed out. Log in to continue.");
   // Simulated network latency so loading states are real.
   if (!instant) await new Promise<void>((resolve) => setTimeout(resolve, 300));
   return mutate(change);

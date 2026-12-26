@@ -1,15 +1,13 @@
 /**
- * DEMO MODE, for development only: opens the portal with fictional data kept in
- * this browser. It is not a login. Production builds always need a real one.
+ * DEMO MODE: anyone can open the portal with fictional data kept in their own
+ * browser. It is not a login, and it never reads or changes data on the server.
  */
 const KEY = "clinicflow_demo_session";
 
-export const demoAvailable = import.meta.env.DEV;
 /* If browser storage is blocked, the flag lives in memory until the page reloads. */
 let memorySession = false;
 
 export const hasDemoSession = () => {
-  if (!demoAvailable) return false;
   try {
     return localStorage.getItem(KEY) === "1" || memorySession;
   } catch {

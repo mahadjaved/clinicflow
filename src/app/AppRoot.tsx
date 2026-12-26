@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { LogoMark } from "../components/brand";
 import { navigate } from "../router";
-import { demoAvailable, hasDemoSession, startDemoSession } from "./access";
+import { hasDemoSession } from "./access";
 import { DialogHost } from "./DialogHost";
 import { AppShell } from "./layout/AppShell";
 import { Appointments } from "./pages/Appointments";
@@ -43,23 +43,6 @@ function resolve(path: string): [string, React.ReactNode] {
   return page ? [page[0], page[1]()] : ["Page not found", <EmptyState title="Page not found" text="That address doesn’t match any screen." action={<a className="text-sm font-semibold underline" href="/app/dashboard">Go to dashboard</a>} />];
 }
 
-function DemoGate({ onEnter }: { onEnter: () => void }) {
-  return (
-    <main className="grid min-h-dvh place-items-center bg-paper p-3">
-      <div className="rise w-full max-w-md rounded-3xl bg-white p-6 sm:p-9">
-        <LogoMark />
-        <p className="mt-6 inline-block rounded-full bg-lime px-3 py-1 text-xs font-semibold">Development only</p>
-        <h1 className="mt-3 text-4xl font-medium leading-none tracking-[-0.05em]">Demo Mode</h1>
-        <p className="mt-3 text-sm leading-relaxed text-ink/65">Explore ClinicFlow with fictional data saved in this browser. <b>This is not a login,</b> and no account is created. Don’t enter real patient information.</p>
-        <div className="mt-6 flex flex-wrap gap-2">
-          <Btn variant="primary" onClick={onEnter}>Enter Demo Mode</Btn>
-          <a href="/login" className="rounded-full bg-paper px-4 py-2.5 text-[13px] font-medium">Log in instead</a>
-        </div>
-      </div>
-    </main>
-  );
-}
-
 function Offline() {
   const [busy, setBusy] = useState(false);
   return (
@@ -83,14 +66,10 @@ export default function AppRoot({ path }: { path: string }) {
 
   const signedIn = state === "in";
   useEffect(() => (signedIn ? keepFresh(() => navigate("/login?ended", true)) : undefined), [signedIn]);
-  // In development the demo gate offers both ways in, so only production goes straight to the login.
-  useEffect(() => { if (state === "out" && !demoAvailable) navigate("/login", true); }, [state]);
+  useEffect(() => { if (state === "out" && !hasDemoSession()) navigate("/login", true); }, [state, path]);
 
   if (state === "checking") return <div className="min-h-dvh bg-paper" aria-busy="true" />;
-  if (!signedIn && !(demoAvailable && demo)) {
-    if (demoAvailable) return <DemoGate onEnter={() => { startDemoSession(); setDemo(true); }} />;
-    return state === "offline" ? <Offline /> : null;
-  }
+  if (!signedIn && !demo) return state === "offline" ? <Offline /> : null;
   return <Portal key={state} path={path} />;
 }
 
