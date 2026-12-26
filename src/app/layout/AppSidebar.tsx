@@ -1,5 +1,6 @@
 import { LogoMark } from "../../components/brand";
 import { Icon, type IconName } from "../ui/ui";
+import { useAccess } from "../session";
 import { useData } from "../useData";
 
 export const NAV_GROUPS: { title: string; items: { label: string; href: string; icon: IconName }[] }[] = [
@@ -24,6 +25,8 @@ export const NAV_GROUPS: { title: string; items: { label: string; href: string; 
 
 export function SidebarContent({ path, collapsed, onNavigate }: { path: string; collapsed: boolean; onNavigate?: () => void }) {
   const { db } = useData();
+  const { opens } = useAccess();
+  const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => opens(i.href)) })).filter((g) => g.items.length);
   const unread = db.leads.filter((l) => l.unread).length;
   return (
     <>
@@ -37,7 +40,7 @@ export function SidebarContent({ path, collapsed, onNavigate }: { path: string; 
         )}
       </a>
       <nav aria-label="Application" className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-        {NAV_GROUPS.map((group) => (
+        {groups.map((group) => (
           <div key={group.title} className="mt-3 first:mt-0">
             {collapsed ? <hr className="mx-2 mb-2 border-ink/10" /> : <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink/40">{group.title}</p>}
             <ul className="space-y-0.5">

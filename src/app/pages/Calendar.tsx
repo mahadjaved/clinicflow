@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { APPOINTMENT_STATUSES, type Appointment } from "../../services/mockBackend/types";
-import { addDays, addMonths, endOfMonth, formatTime, fromMinutes, nowIn, startOfMonth, startOfWeek, toMinutes, weekday } from "../../services/mockBackend/utils";
+import { APPOINTMENT_STATUSES, type Appointment } from "../../services/clinic/types";
+import { addDays, addMonths, endOfMonth, formatTime, fromMinutes, nowIn, startOfMonth, startOfWeek, toMinutes, weekday } from "../../services/clinic/utils";
 import { useDialogs } from "../actions";
 import { useToast } from "../ui/overlays";
 import { Btn, Card, DatePicker, EmptyState, FilterDropdown, Icon, PageHeader, StatusBadge, Tabs, Toolbar } from "../ui/ui";
@@ -163,7 +163,7 @@ export function CalendarPage() {
 
   return (
     <>
-      <PageHeader title="Calendar" description={`${inPeriod.length} appointments in view`} actions={<Btn variant="primary" icon="plus" onClick={() => open({ kind: "booking", date: anchor >= today ? anchor : undefined, doctorId: doctor || undefined })}>Book Appointment</Btn>} />
+      <PageHeader title="Calendar" description={`${inPeriod.length} appointments in view`} actions={<Btn needs="createAppointment" variant="primary" icon="plus" onClick={() => open({ kind: "booking", date: anchor >= today ? anchor : undefined, doctorId: doctor || undefined })}>Book Appointment</Btn>} />
       <Card>
         <Toolbar>
           <div className="flex items-center gap-1.5">

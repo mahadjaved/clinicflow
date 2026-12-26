@@ -374,7 +374,7 @@ function Hero({ ready }: { ready: boolean }) {
           <div className="glass rounded-3xl p-2.5 shadow-2xl shadow-black/20">
             <div className="flex items-center justify-between px-2 pb-2.5 pt-1">
               <p className="text-xs font-semibold">Today at your clinic</p>
-              <p className="flex items-center gap-1.5 text-[11px] text-ink/55">
+              <p className="flex items-center gap-1.5 text-[11px] text-ink/75">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#6a8f10]" /> Sample data
               </p>
             </div>
@@ -415,14 +415,14 @@ function Hero({ ready }: { ready: boolean }) {
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink text-sm font-semibold text-lime">7</span>
             <span>
               <span className="block text-xs font-semibold">New Instagram inquiries</span>
-              <span className="mt-0.5 block text-[11px] text-ink/55">“Do you have a slot this week?”</span>
+              <span className="mt-0.5 block text-[11px] text-ink/75">“Do you have a slot this week?”</span>
             </span>
           </a>
         </Reveal>
 
         <div className="relative p-5 text-white sm:p-8 lg:p-10">
           <Reveal show={ready} delay={150}>
-            <p className="mb-4 inline-block rounded-full border border-white/35 bg-white/10 px-3.5 py-1.5 text-xs backdrop-blur-md">
+            <p className="mb-4 inline-block rounded-full border border-white/35 bg-white/10 px-3.5 py-1.5 text-xs backdrop-blur-xl">
               Clinic management software for private, dental and specialist practices
             </p>
           </Reveal>

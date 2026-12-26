@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { convertLead, linkLead, matchingPatient } from "../../services/mockBackend/leadService";
-import { createPatient, updatePatient, validatePatient, type PatientInput } from "../../services/mockBackend/patientService";
-import { GENDERS, PATIENT_SOURCES, PATIENT_STATUSES, type Gender, type PatientSource, type PatientStatus } from "../../services/mockBackend/types";
+import { convertLead, linkLead, matchingPatient } from "../../services/clinic/leadService";
+import { createPatient, updatePatient, validatePatient, type PatientInput } from "../../services/clinic/patientService";
+import { GENDERS, PATIENT_SOURCES, PATIENT_STATUSES, type Gender, type PatientSource, type PatientStatus } from "../../services/clinic/types";
 import { useDialogs } from "../actions";
 import { Modal, useAction } from "../ui/overlays";
 import { Btn, DatePicker, FormField, FormGrid, Input, Notice, Select, Textarea } from "../ui/ui";

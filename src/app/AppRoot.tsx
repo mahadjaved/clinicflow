@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { LogoMark } from "../components/brand";
 import { navigate } from "../router";
-import { hasDemoSession, startDemoSession } from "./access";
+import { demoAvailable, hasDemoSession, startDemoSession } from "./access";
 import { DialogHost } from "./DialogHost";
 import { AppShell } from "./layout/AppShell";
 import { Appointments } from "./pages/Appointments";
@@ -15,6 +15,7 @@ import { PatientDetail, Patients } from "./pages/Patients";
 import { Reports } from "./pages/Reports";
 import { Settings } from "./pages/Settings";
 import { StaffPage } from "./pages/Staff";
+import { checkSession, keepFresh, useAccess, useSession } from "./session";
 import { FeedbackProvider } from "./ui/overlays";
 import { Btn, EmptyState } from "./ui/ui";
 
@@ -49,26 +50,58 @@ function DemoGate({ onEnter }: { onEnter: () => void }) {
         <LogoMark />
         <p className="mt-6 inline-block rounded-full bg-lime px-3 py-1 text-xs font-semibold">Development only</p>
         <h1 className="mt-3 text-4xl font-medium leading-none tracking-[-0.05em]">Demo Mode</h1>
-        <p className="mt-3 text-sm leading-relaxed text-ink/65">Explore ClinicFlow with fictional data saved in this browser. <b>This is not a sign-in.</b> Instagram authentication isn’t connected, and no account is created. Don’t enter real patient information.</p>
+        <p className="mt-3 text-sm leading-relaxed text-ink/65">Explore ClinicFlow with fictional data saved in this browser. <b>This is not a login,</b> and no account is created. Don’t enter real patient information.</p>
         <div className="mt-6 flex flex-wrap gap-2">
           <Btn variant="primary" onClick={onEnter}>Enter Demo Mode</Btn>
-          <a href="/login" className="rounded-full bg-paper px-4 py-2.5 text-[13px] font-medium">Back to login</a>
+          <a href="/login" className="rounded-full bg-paper px-4 py-2.5 text-[13px] font-medium">Log in instead</a>
         </div>
       </div>
     </main>
   );
 }
 
+function Offline() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <main className="grid min-h-dvh place-items-center bg-paper p-3">
+      <div className="rise w-full max-w-md rounded-3xl bg-white p-6 sm:p-9" role="alert">
+        <LogoMark />
+        <h1 className="mt-6 text-3xl font-medium leading-none tracking-[-0.05em]">Can’t reach the server</h1>
+        <p className="mt-3 text-sm leading-relaxed text-ink/65">Your clinic’s data is safe on the server. Check your internet connection and try again.</p>
+        <Btn variant="primary" className="mt-6" loading={busy} onClick={async () => { setBusy(true); await checkSession(); setBusy(false); }}>Try again</Btn>
+      </div>
+    </main>
+  );
+}
+
 export default function AppRoot({ path }: { path: string }) {
-  const [session, setSession] = useState(hasDemoSession);
-  useEffect(() => setSession(hasDemoSession()), [path]);
+  const { state } = useSession();
+  const [demo, setDemo] = useState(hasDemoSession);
+  useEffect(() => { void checkSession(); }, []);
+  useEffect(() => setDemo(hasDemoSession()), [path, state]);
   useEffect(() => { if (path === "/app") navigate("/app/dashboard", true); }, [path]);
 
-  const onboarding = path === "/onboarding/clinic";
-  const [title, page] = onboarding ? ["Clinic onboarding", <Onboarding />] : resolve(path === "/app" ? "/app/dashboard" : path);
-  useEffect(() => { document.title = `${title} — ClinicFlow`; }, [title]);
+  const signedIn = state === "in";
+  useEffect(() => (signedIn ? keepFresh(() => navigate("/login?ended", true)) : undefined), [signedIn]);
+  // In development the demo gate offers both ways in, so only production goes straight to the login.
+  useEffect(() => { if (state === "out" && !demoAvailable) navigate("/login", true); }, [state]);
 
-  if (!session) return <DemoGate onEnter={() => { startDemoSession(); setSession(true); }} />;
+  if (state === "checking") return <div className="min-h-dvh bg-paper" aria-busy="true" />;
+  if (!signedIn && !(demoAvailable && demo)) {
+    if (demoAvailable) return <DemoGate onEnter={() => { startDemoSession(); setDemo(true); }} />;
+    return state === "offline" ? <Offline /> : null;
+  }
+  return <Portal key={state} path={path} />;
+}
+
+function Portal({ path }: { path: string }) {
+  const { opens } = useAccess();
+  const allowed = opens(path);
+  const onboarding = path === "/onboarding/clinic" && allowed;
+  const [title, page] = !allowed
+    ? ["No access", <EmptyState title="Your role doesn’t include this page" text="Ask your clinic’s admin if you need it." action={<a className="text-sm font-semibold underline" href="/app/dashboard">Go to dashboard</a>} />] as const
+    : onboarding ? ["Clinic onboarding", <Onboarding />] as const : resolve(path === "/app" ? "/app/dashboard" : path);
+  useEffect(() => { document.title = `${title} — ClinicFlow`; }, [title]);
 
   return (
     <FeedbackProvider>

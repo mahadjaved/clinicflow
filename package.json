@@ -4,24 +4,34 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "dev": "node scripts/dev.mjs",
+    "build": "tsc --noEmit && vite build && vite build --ssr server/main.ts --outDir dist-server",
+    "start": "node scripts/start.mjs",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "sample-clinic": "node --import tsx server/main.ts sample-clinic",
+    "reset-password": "node --import tsx server/main.ts reset-password",
+    "backup": "node --import tsx server/main.ts backup"
   },
   "dependencies": {
+    "@hono/node-server": "^2.2.0",
+    "better-sqlite3": "^13.2.0",
+    "hono": "^5.0.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.20.8",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.7.0",
     "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vite": "^6.4.6"
   },
-  "description": "ClinicFlow: a clinic management SaaS demo with a marketing site, Instagram-only login placeholder, and a full mock-data clinic portal (patients, doctors, appointments, calendar, leads, finance, reports).",
+  "description": "ClinicFlow: clinic management with a marketing site, email login, staff roles and a clinic portal (patients, doctors, appointments, calendar, leads, finance, reports).",
   "keywords": [
     "clinic-management",
     "saas",
@@ -29,5 +39,8 @@
     "vite",
     "typescript",
     "tailwindcss"
-  ]
+  ],
+  "engines": {
+    "node": ">=22"
+  }
 }

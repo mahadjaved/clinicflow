@@ -1,19 +1,21 @@
 import { useState, type ReactNode } from "react";
-import { holdsSlot } from "../../services/mockBackend/appointmentService";
-import { paymentState } from "../../services/mockBackend/paymentService";
-import { APPOINTMENT_STATUSES, type Appointment, type AppointmentStatus } from "../../services/mockBackend/types";
-import { formatTime } from "../../services/mockBackend/utils";
+import { holdsSlot } from "../../services/clinic/appointmentService";
+import { paymentState } from "../../services/clinic/paymentService";
+import { APPOINTMENT_STATUSES, type Appointment, type AppointmentStatus } from "../../services/clinic/types";
+import { formatTime } from "../../services/clinic/utils";
 import { useDialogs } from "../actions";
 import { useAppointmentStatus } from "../drawers";
 import { downloadCsv } from "../files";
 import { DataTable, NoMatches } from "../ui/DataTable";
 import { Btn, Card, DatePicker, EmptyState, FilterDropdown, PageHeader, Person, SearchBar, StatusBadge, Tabs, Toolbar } from "../ui/ui";
+import { useAccess } from "../session";
 import { useData } from "../useData";
 
 export function AppointmentTable({ rows, hide, empty, ascending, editableStatus, resetKey }: { rows: Appointment[]; hide?: "Patient" | "Doctor"; empty: ReactNode; ascending?: boolean; editableStatus?: boolean; resetKey?: string }) {
   const data = useData();
   const { open } = useDialogs();
   const { busy, change } = useAppointmentStatus();
+  const { sees } = useAccess();
   const columns = [
     { header: "ID", cell: (a: Appointment) => <button type="button" className="font-medium underline underline-offset-2" onClick={() => open({ kind: "appointment", id: a.id })}>{a.id}</button>, sort: (a: Appointment) => a.id },
     { header: "Patient", cell: (a: Appointment) => <Person name={data.patientName(a.patientId)} />, sort: (a: Appointment) => data.patientName(a.patientId) },
@@ -31,7 +33,7 @@ export function AppointmentTable({ rows, hide, empty, ascending, editableStatus,
       ) : <StatusBadge status={a.status} />,
     },
     { header: "Payment", cell: (a: Appointment) => (!holdsSlot(a) && !data.paid.get(a.id) ? <span className="text-ink/40">—</span> : <StatusBadge status={paymentState(a, data.paid.get(a.id) ?? 0)} />) },
-  ].filter((c) => c.header !== hide);
+  ].filter((c) => c.header !== hide && (c.header !== "Payment" || sees("payments")));
   return <DataTable label="Appointments" rows={rows} columns={columns} empty={empty} resetKey={resetKey} initialSort={{ column: "Date", desc: !ascending }} onRowClick={(a) => open({ kind: "appointment", id: a.id })} />;
 }
 
@@ -41,6 +43,7 @@ export function Appointments() {
   const data = useData();
   const { db, today } = data;
   const { open } = useDialogs();
+  const { sees } = useAccess();
   const initial = new URLSearchParams(window.location.search).get("view");
   const [view, setView] = useState<(typeof VIEWS)[number]>(VIEWS.find((v) => v === initial) ?? "All");
   const [q, setQ] = useState("");
@@ -58,8 +61,8 @@ export function Appointments() {
     <>
       <PageHeader title="Appointments" description={`${db.appointments.length} appointments · ${rows.length} shown`}
         actions={<>
-          <Btn icon="download" disabled={!rows.length} onClick={() => downloadCsv("clinicflow-appointments.csv", ["ID", "Patient", "Doctor", "Date", "Time", "Duration", "Type", "Status", "Payment", "Fee"], rows.map((a) => [a.id, data.patientName(a.patientId), data.doctorName(a.doctorId), a.date, a.time, a.duration, a.type, a.status, paymentState(a, data.paid.get(a.id) ?? 0), a.fee]))}>Export CSV</Btn>
-          <Btn variant="primary" icon="plus" onClick={() => open({ kind: "booking" })}>Book Appointment</Btn>
+          <Btn icon="download" disabled={!rows.length} onClick={() => downloadCsv("clinicflow-appointments.csv", ["ID", "Patient", "Doctor", "Date", "Time", "Duration", "Type", "Status", ...(sees("payments") ? ["Payment"] : []), "Fee"], rows.map((a) => [a.id, data.patientName(a.patientId), data.doctorName(a.doctorId), a.date, a.time, a.duration, a.type, a.status, ...(sees("payments") ? [paymentState(a, data.paid.get(a.id) ?? 0)] : []), a.fee]))}>Export CSV</Btn>
+          <Btn needs="createAppointment" variant="primary" icon="plus" onClick={() => open({ kind: "booking" })}>Book Appointment</Btn>
         </>} />
       <div className="mb-2"><Tabs label="Appointment view" tabs={VIEWS} value={view} onChange={setView} /></div>
       <Card>
@@ -70,7 +73,7 @@ export function Appointments() {
           {(q || doctor || date) && <Btn small variant="ghost" onClick={() => { setQ(""); setDoctor(""); setDate(""); }}>Clear filters</Btn>}
         </Toolbar>
         <AppointmentTable key={view} rows={rows} editableStatus ascending={view === "Upcoming" || view === "Today"} resetKey={view + q + doctor + date}
-          empty={db.appointments.length ? <NoMatches /> : <EmptyState title="No appointments yet" action={<Btn onClick={() => open({ kind: "booking" })}>Book Appointment</Btn>} />} />
+          empty={db.appointments.length ? <NoMatches /> : <EmptyState title="No appointments yet" action={<Btn needs="createAppointment" onClick={() => open({ kind: "booking" })}>Book Appointment</Btn>} />} />
       </Card>
     </>
   );

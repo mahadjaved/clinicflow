@@ -20,9 +20,10 @@ body {
 button { cursor: pointer; }
 
 .glass {
-  background: rgb(255 255 255 / 0.86);
-  backdrop-filter: blur(18px) saturate(1.4);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  /* Only the standard property: with a -webkit- copy here, the production
+     minifier drops the standard one and Chrome shows no blur. */
+  background: rgb(255 255 255 / 0.7);
+  backdrop-filter: blur(28px) saturate(1.6);
 }
 
 /* Staggered reveals */

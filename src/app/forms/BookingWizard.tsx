@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { availableSlots, createAppointment, slotProblem, updateAppointment } from "../../services/mockBackend/appointmentService";
-import { workingDaysLabel, workingHoursLabel } from "../../services/mockBackend/doctorService";
-import { APPOINTMENT_TYPES, type AppointmentType } from "../../services/mockBackend/types";
-import { addDays, formatTime } from "../../services/mockBackend/utils";
+import { availableSlots, createAppointment, slotProblem, updateAppointment } from "../../services/clinic/appointmentService";
+import { workingDaysLabel, workingHoursLabel } from "../../services/clinic/doctorService";
+import { APPOINTMENT_TYPES, type AppointmentType } from "../../services/clinic/types";
+import { addDays, formatTime } from "../../services/clinic/utils";
 import { useDialogs } from "../actions";
 import { Modal, useAction } from "../ui/overlays";
 import { Btn, DatePicker, EmptyState, Facts, FormField, FormGrid, Input, Notice, Person, SearchBar, Select, Textarea } from "../ui/ui";
@@ -95,7 +95,7 @@ export function BookingWizard({ patientId, doctorId, date, time, editId }: { pat
         <div className="space-y-2">
           <div className="flex flex-wrap gap-2">
             <SearchBar value={query} onChange={setQuery} placeholder="Search patients by name, phone or ID" />
-            <Btn icon="plus" onClick={() => open({ kind: "patient", onSaved: (id) => { setV((s) => ({ ...s, patientId: id })); setQuery(""); setStep(1); } })}>New patient</Btn>
+            <Btn needs="createPatient" icon="plus" onClick={() => open({ kind: "patient", onSaved: (id) => { setV((s) => ({ ...s, patientId: id })); setQuery(""); setStep(1); } })}>New patient</Btn>
           </div>
           {v.patientId && <Notice tone="demo">Selected: <b>{data.patientName(v.patientId)}</b> ({v.patientId})</Notice>}
           <ul className="max-h-72 space-y-1 overflow-y-auto">
@@ -123,7 +123,7 @@ export function BookingWizard({ patientId, doctorId, date, time, editId }: { pat
               </button>
             </li>
           ))}
-          {!db.doctors.length && <li className="sm:col-span-2"><EmptyState title="No doctors yet" action={<Btn onClick={() => open({ kind: "doctor" })}>Add doctor</Btn>} /></li>}
+          {!db.doctors.length && <li className="sm:col-span-2"><EmptyState title="No doctors yet" action={<Btn needs="saveDoctor" onClick={() => open({ kind: "doctor" })}>Add doctor</Btn>} /></li>}
         </ul>
       )}
 

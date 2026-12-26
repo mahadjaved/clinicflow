@@ -1,18 +1,21 @@
 import { Fragment, useEffect, useState } from "react";
-import { addDemoReply, conversations, markRead } from "../../services/mockBackend/inboxService";
-import { leadStats, setLeadStatus, assignLead, simulateInquiry } from "../../services/mockBackend/leadService";
-import { saveSettings } from "../../services/mockBackend/settingsService";
-import { LEAD_SOURCES, LEAD_STATUSES, type IntegrationSettings, type Lead, type LeadStatus } from "../../services/mockBackend/types";
-import { formatStamp } from "../../services/mockBackend/utils";
+import { addReply, conversations, markRead } from "../../services/clinic/inboxService";
+import { leadStats, setLeadStatus, assignLead, simulateInquiry } from "../../services/clinic/leadService";
+import { saveSettings } from "../../services/clinic/settingsService";
+import { LEAD_SOURCES, LEAD_STATUSES, type IntegrationSettings, type Lead, type LeadStatus } from "../../services/clinic/types";
+import { formatStamp } from "../../services/clinic/utils";
 import { useDialogs } from "../actions";
 import { LeadPanel } from "../drawers";
 import { downloadCsv } from "../files";
 import { DataTable, NoMatches } from "../ui/DataTable";
 import { useAction } from "../ui/overlays";
 import { Btn, Card, CardTitle, EmptyState, FilterDropdown, FormField, FormGrid, Icon, Input, Notice, PageHeader, PatientAvatar, Person, SearchBar, Select, StatCard, StatusBadge, Textarea, Toggle, Toolbar } from "../ui/ui";
+import { useAccess } from "../session";
 import { useData } from "../useData";
 
-const MockNotice = () => <Notice tone="demo"><b>Demo data.</b> Instagram isn’t connected. These inquiries and messages are mock records until the Zernio integration is set up.</Notice>;
+const MockNotice = () => useAccess().live
+  ? <Notice>Instagram isn’t connected yet, so nothing arrives here by itself. Add inquiries by hand with <b>Add lead</b> on the Instagram Leads page.</Notice>
+  : <Notice tone="demo"><b>Demo data.</b> Instagram isn’t connected. These inquiries and messages are mock records until the Zernio integration is set up.</Notice>;
 
 export function InstagramLeads() {
   const data = useData();
@@ -26,6 +29,7 @@ export function InstagramLeads() {
   const [source, setSource] = useState("");
   const [due, setDue] = useState(params.get("filter") === "due");
   const stats = leadStats(db.leads);
+  const { live } = useAccess();
 
   const rows = db.leads.filter((l) => `${l.name} ${l.username} ${l.inquiry}`.toLowerCase().includes(q.trim().toLowerCase()) &&
     (!status || l.status === status) && (!staff || (staff === "none" ? !l.staffId : l.staffId === staff)) && (!source || l.source === source) &&
@@ -36,7 +40,7 @@ export function InstagramLeads() {
   return (
     <>
       <PageHeader title="Instagram Leads" description="Potential patient inquiries"
-        actions={<><Btn icon="download" disabled={!rows.length} onClick={() => downloadCsv("clinicflow-leads.csv", ["Name", "Username", "Inquiry", "Received", "Source", "Assigned", "Status", "Follow-up"], rows.map((l) => [l.name, l.username, l.inquiry, l.receivedAt, l.source, data.staffName(l.staffId), l.status, l.followUpDate]))}>Export CSV</Btn><Btn variant="primary" icon="plus" onClick={() => open({ kind: "newLead" })}>Add lead</Btn></>} />
+        actions={<><Btn icon="download" disabled={!rows.length} onClick={() => downloadCsv("clinicflow-leads.csv", ["Name", "Username", "Inquiry", "Received", "Source", "Assigned", "Status", "Follow-up"], rows.map((l) => [l.name, l.username, l.inquiry, l.receivedAt, l.source, data.staffName(l.staffId), l.status, l.followUpDate]))}>Export CSV</Btn><Btn needs="createLead" variant="primary" icon="plus" onClick={() => open({ kind: "newLead" })}>Add lead</Btn></>} />
       <MockNotice />
       <div className="my-2 grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-6">
         <StatCard label="Total Leads" value={stats.total} /><StatCard label="New Leads" value={stats.fresh} /><StatCard label="Contacted" value={stats.contacted} />
@@ -51,7 +55,7 @@ export function InstagramLeads() {
           <label className="flex items-center gap-1.5 text-xs font-medium"><input type="checkbox" className="accent-ink" checked={due} onChange={(e) => setDue(e.target.checked)} />Follow-up due</label>
         </Toolbar>
         <DataTable<Lead> label="Instagram leads" rows={rows} resetKey={q + status + staff + source + due} initialSort={{ column: "Received", desc: true }} onRowClick={(l) => open({ kind: "lead", id: l.id })}
-          empty={db.leads.length ? <NoMatches /> : <EmptyState title="No leads yet" text="Add one manually, or simulate an inquiry from the integration page." />}
+          empty={db.leads.length ? <NoMatches /> : <EmptyState title="No leads yet" text={live ? "Add the first one with the Add lead button." : "Add one manually, or simulate an inquiry from the integration page."} />}
           columns={[
             { header: "Name", cell: (l) => <button type="button" onClick={() => open({ kind: "lead", id: l.id })}><Person name={l.name} sub={`@${l.username}`} /></button>, sort: (l) => l.name },
             { header: "Profile", cell: () => <span className="text-[11px] text-ink/40" title="Available after the integration is connected">Not linked</span> },
@@ -67,6 +71,7 @@ export function InstagramLeads() {
 }
 
 export function Inbox() {
+  const { live } = useAccess();
   const { db } = useData();
   const { run, busy } = useAction();
   const [selected, setSelected] = useState(() => new URLSearchParams(window.location.search).get("lead") ?? "");
@@ -79,13 +84,14 @@ export function Inbox() {
   const lead = db.leads.find((l) => l.id === selected) ?? (window.innerWidth >= 768 ? list[0] : undefined);
 
   // Opening a conversation (not just auto-showing it) marks it read.
-  useEffect(() => { if (selected) markRead(selected); }, [selected, lead?.messages.length]);
+  const unread = !!selected && !!lead && lead.id === selected && lead.unread;
+  useEffect(() => { if (unread) markRead(selected).catch(() => { /* the conversation must still open if this can't be saved */ }); }, [unread, selected]);
 
   const choose = (id: string) => { setSelected(id); setPane("chat"); setReply(""); };
 
   return (
     <>
-      <PageHeader title="Lead Inbox" description="Simulated conversations" />
+      <PageHeader title="Lead Inbox" description={live ? "Conversations saved by your team" : "Simulated conversations"} />
       <MockNotice />
       <div className="mt-2 grid min-h-[560px] grid-cols-1 gap-2 md:h-[calc(100dvh-245px)] md:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_320px]">
         <section aria-label="Conversations" className={`min-h-0 flex-col rounded-3xl bg-white p-2 md:flex ${pane === "list" ? "flex" : "hidden"}`}>
@@ -116,7 +122,7 @@ export function Inbox() {
             <>
               <header className="flex items-center gap-2 border-b border-ink/8 p-3">
                 <Btn small className="md:hidden" aria-label="Back to conversations" onClick={() => setPane("list")}><Icon name="left" className="h-3.5 w-3.5" /></Btn>
-                <div className="min-w-0 flex-1"><Person name={lead.name} sub={`@${lead.username} · mock conversation`} /></div>
+                <div className="min-w-0 flex-1"><Person name={lead.name} sub={live ? `@${lead.username}` : `@${lead.username} · mock conversation`} /></div>
                 <StatusBadge status={lead.status} />
                 <Btn small className="xl:hidden" onClick={() => setPane("info")}>Details</Btn>
               </header>
@@ -128,9 +134,9 @@ export function Inbox() {
                   </li>
                 ))}
               </ol>
-              <form className="border-t border-ink/8 p-3" onSubmit={async (e) => { e.preventDefault(); if (await run(() => addDemoReply(lead.id, reply), "Saved to the demo thread. Nothing was sent to Instagram.")) { setReply(""); setSelected(lead.id); } }}>
-                <Textarea aria-label="Demo reply" rows={2} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Draft a reply (demo only, not delivered)" />
-                <div className="mt-2 flex items-center justify-between gap-2"><span className="text-[11px] text-ink/50">Replies are not sent</span><Btn type="submit" variant="primary" small loading={busy} disabled={!reply.trim()}>Save demo reply</Btn></div>
+              <form className="border-t border-ink/8 p-3" onSubmit={async (e) => { e.preventDefault(); if (await run(() => addReply(lead.id, reply), live ? "Reply saved here. Nothing was sent to Instagram." : "Saved to the demo thread. Nothing was sent to Instagram.")) { setReply(""); setSelected(lead.id); } }}>
+                <Textarea aria-label={live ? "Reply" : "Demo reply"} rows={2} value={reply} onChange={(e) => setReply(e.target.value)} placeholder={live ? "Write down your reply (saved here, not delivered)" : "Draft a reply (demo only, not delivered)"} />
+                <div className="mt-2 flex items-center justify-between gap-2"><span className="text-[11px] text-ink/50">Replies are not sent</span><Btn type="submit" variant="primary" small loading={busy} disabled={!reply.trim()}>{live ? "Save reply" : "Save demo reply"}</Btn></div>
               </form>
             </>
           ) : <div className="m-auto p-6"><EmptyState title="Select a conversation" /></div>}
@@ -148,6 +154,7 @@ export function Inbox() {
 const WORKFLOW = ["Instagram DM / Comment", "Zernio Automation", "ClinicFlow Lead Inbox", "Staff Follow-up", "Appointment Booking", "Patient Registration"];
 
 export function InstagramIntegration() {
+  const { live } = useAccess();
   const data = useData();
   const { db } = data;
   const { busy, run } = useAction();
@@ -178,7 +185,7 @@ export function InstagramIntegration() {
         </Card>
 
         <Card>
-          <CardTitle title="Step 2 — Zernio Configuration" hint="Demo-only placeholders" />
+          <CardTitle title="Step 2 — Zernio Configuration" hint={live ? "Not available yet" : "Demo-only placeholders"} />
           <FormGrid>
             <FormField label="Zernio API Key" hint="Not accepted here. Add it on your server later."><Input disabled value="" placeholder="Server-side only" /></FormField>
             <FormField label="Instagram Account (mock label)" hint="A name only. Nothing is verified."><Input value={settings.mockAccountLabel} onChange={(e) => set("mockAccountLabel", e.target.value)} placeholder="@yourclinic" /></FormField>
@@ -200,7 +207,7 @@ export function InstagramIntegration() {
         </Card>
 
         <Card>
-          <CardTitle title="Integration Settings" hint="Saved to demo storage" />
+          <CardTitle title="Integration Settings" hint={live ? "Used once Instagram is connected" : "Saved to demo storage"} />
           <div className="divide-y divide-ink/8">
             <Toggle label="Automatically create lead from new inquiry" checked={settings.autoCreate} onChange={(v) => set("autoCreate", v)} />
             <Toggle label="Notify staff when new leads arrive" hint="In-app notification. Also requires New Instagram lead in notification settings." checked={settings.notifyStaff} onChange={(v) => set("notifyStaff", v)} />
@@ -212,7 +219,7 @@ export function InstagramIntegration() {
             <FormField label="Assign incoming leads to"><Select options={data.staffOptions} placeholder="Unassigned" value={settings.assignStaffId} onChange={(e) => set("assignStaffId", e.target.value)} /></FormField>
           </FormGrid></div>
           <Btn variant="primary" className="mt-4" loading={busy} disabled={!dirty} onClick={() => run(() => saveSettings("integration", settings), "Integration settings saved.")}>Save settings</Btn>
-          <div className="mt-4 rounded-2xl border border-dashed border-ink/20 p-3">
+          {!live && <div className="mt-4 rounded-2xl border border-dashed border-ink/20 p-3">
             <p className="text-[13px] font-semibold">Try your settings</p>
             <p className="mt-0.5 text-xs text-ink/55">Creates a fake inquiry locally using the saved settings. No Instagram or Zernio request is made.</p>
             <Btn small variant="accent" className="mt-2" disabled={busy || dirty} onClick={async () => {
@@ -220,12 +227,12 @@ export function InstagramIntegration() {
               if (result) setMessage(result.value ? `Demo inquiry from ${result.value.name} added to the Lead Inbox.` : "Demo inquiry received but no lead was created because automatic creation is off.");
             }}>Simulate demo inquiry</Btn>
             {dirty && <p className="mt-1 text-[11px] text-ink/50">Save your changes first.</p>}
-          </div>
+          </div>}
         </Card>
 
         <Card>
-          <CardTitle title="Integration Activity" hint="Demo Activity — not from Instagram" action={<a className="text-xs font-semibold underline" href="/app/instagram-leads">View leads</a>} />
-          {db.activity.length ? <ul className="max-h-[520px] space-y-1.5 overflow-y-auto">{db.activity.map((a) => <li key={a.id} className="flex items-start justify-between gap-3 rounded-xl bg-paper px-3 py-2.5 text-xs"><span><b className="mr-1.5 rounded bg-lime px-1.5 py-0.5 text-[10px]">DEMO</b>{a.text}</span><span className="shrink-0 text-[10px] text-ink/45">{formatStamp(a.at)}</span></li>)}</ul> : <EmptyState title="No demo activity yet" />}
+          <CardTitle title="Integration Activity" hint={live ? "What your team did with leads" : "Demo Activity — not from Instagram"} action={<a className="text-xs font-semibold underline" href="/app/instagram-leads">View leads</a>} />
+          {db.activity.length ? <ul className="max-h-[520px] space-y-1.5 overflow-y-auto">{db.activity.map((a) => <li key={a.id} className="flex items-start justify-between gap-3 rounded-xl bg-paper px-3 py-2.5 text-xs"><span>{!live && <b className="mr-1.5 rounded bg-lime px-1.5 py-0.5 text-[10px]">DEMO</b>}{a.text}</span><span className="shrink-0 text-[10px] text-ink/45">{formatStamp(a.at)}</span></li>)}</ul> : <EmptyState title="No activity yet" />}
         </Card>
       </div>
     </>

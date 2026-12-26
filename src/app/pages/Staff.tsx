@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { setStaffStatus } from "../../services/mockBackend/staffService";
-import { STAFF_ROLES, type Staff } from "../../services/mockBackend/types";
+import { setStaffStatus } from "../../services/clinic/staffService";
+import { STAFF_ROLES, type Staff } from "../../services/clinic/types";
 import { useDialogs } from "../actions";
 import { DataTable, NoMatches } from "../ui/DataTable";
 import { useAction, useConfirm } from "../ui/overlays";
 import { Btn, Card, EmptyState, FilterDropdown, Notice, PageHeader, Person, SearchBar, StatusBadge, Toolbar } from "../ui/ui";
+import { useLogins } from "../../services/clinic/database";
+import { useAccess } from "../session";
 import { useData } from "../useData";
 
 export function StaffPage() {
@@ -13,6 +15,8 @@ export function StaffPage() {
   const { open } = useDialogs();
   const confirm = useConfirm();
   const { busy, run } = useAction();
+  const { live, role: myRole } = useAccess();
+  const logins = useLogins();
   const [q, setQ] = useState("");
   const [role, setRole] = useState("");
   const [status, setStatus] = useState("");
@@ -20,14 +24,15 @@ export function StaffPage() {
 
   const toggle = async (s: Staff) => {
     const next = s.status === "Active" ? "Inactive" : "Active";
-    if (next === "Inactive" && !(await confirm({ title: `Deactivate ${s.name}?`, message: "They can no longer be assigned new leads.", confirmLabel: "Deactivate", danger: true }))) return;
+    if (next === "Inactive" && !(await confirm({ title: `Deactivate ${s.name}?`, message: logins.includes(s.id) ? "They’re signed out right away and can’t log in. They can no longer be assigned new leads." : "They can no longer be assigned new leads.", confirmLabel: "Deactivate", danger: true }))) return;
     await run(() => setStaffStatus(s.id, next), `${s.name} is now ${next.toLowerCase()}.`);
   };
 
   return (
     <>
-      <PageHeader title="Staff" description={`${db.staff.length} team members · ${db.staff.filter((s) => s.status === "Active").length} active`} actions={<Btn variant="primary" icon="plus" onClick={() => open({ kind: "staff" })}>Add Staff</Btn>} />
-      <div className="mb-2"><Notice tone="demo">Demo mode: no invitations or logins are created, and roles don’t restrict access yet.</Notice></div>
+      <PageHeader title="Staff" description={`${db.staff.length} team members · ${db.staff.filter((s) => s.status === "Active").length} active`} actions={<Btn needs="saveStaff" variant="primary" icon="plus" onClick={() => open({ kind: "staff" })}>Add Staff</Btn>} />
+      {live ? myRole === "Clinic Admin" && <div className="mb-2"><Notice>To let someone log in, open their profile and create a login link. Their role decides what they can see.</Notice></div>
+        : <div className="mb-2"><Notice tone="demo">Demo mode: no logins are created, and roles don’t restrict access here.</Notice></div>}
       <Card>
         <Toolbar><SearchBar value={q} onChange={setQ} placeholder="Search staff" /><FilterDropdown label="Role" value={role} onChange={setRole} options={STAFF_ROLES} /><FilterDropdown label="Status" value={status} onChange={setStatus} options={["Active", "Inactive"]} /></Toolbar>
         <DataTable<Staff> label="Staff" rows={rows} resetKey={q + role + status} initialSort={{ column: "Name" }} onRowClick={(s) => open({ kind: "staffProfile", id: s.id })} empty={db.staff.length ? <NoMatches /> : <EmptyState title="No staff yet" />}
@@ -37,8 +42,9 @@ export function StaffPage() {
             { header: "Role", cell: (s) => s.role, sort: (s) => s.role },
             { header: "Department", cell: (s) => s.department || "—", sort: (s) => s.department },
             { header: "Joined", cell: (s) => data.date(s.joinDate), sort: (s) => s.joinDate },
+            ...(live ? [{ header: "Login", cell: (s: Staff) => <span className={logins.includes(s.id) ? "" : "text-ink/45"}>{logins.includes(s.id) ? "Can log in" : "No login"}</span>, sort: (s: Staff) => String(logins.includes(s.id)) }] : []),
             { header: "Status", cell: (s) => <StatusBadge status={s.status} />, sort: (s) => s.status },
-            { header: "Actions", cell: (s) => <span className="inline-flex gap-1"><Btn small onClick={() => open({ kind: "staff", id: s.id })}>Edit</Btn><Btn small disabled={busy} onClick={() => toggle(s)}>{s.status === "Active" ? "Deactivate" : "Activate"}</Btn></span> },
+            { header: "Actions", cell: (s) => <span className="inline-flex gap-1"><Btn needs="saveStaff" small onClick={() => open({ kind: "staff", id: s.id })}>Edit</Btn><Btn small disabled={busy} onClick={() => toggle(s)}>{s.status === "Active" ? "Deactivate" : "Activate"}</Btn></span> },
           ]} />
       </Card>
     </>

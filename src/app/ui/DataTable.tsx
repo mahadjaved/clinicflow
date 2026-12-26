@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { useDb } from "../../services/mockBackend/database";
+import { useDb } from "../../services/clinic/database";
 import { Btn, EmptyState } from "./ui";
 
 export type Column<T> = { header: string; cell: (row: T) => ReactNode; sort?: (row: T) => string | number; align?: "right" };

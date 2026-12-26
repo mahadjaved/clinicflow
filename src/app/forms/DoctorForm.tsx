@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { saveDoctor, validateDoctor, type DoctorInput } from "../../services/mockBackend/doctorService";
-import { defaultSchedule } from "../../services/mockBackend/seed";
-import { DOCTOR_STATUSES, GENDERS, type DoctorStatus, type Gender } from "../../services/mockBackend/types";
+import { saveDoctor, validateDoctor, type DoctorInput } from "../../services/clinic/doctorService";
+import { defaultSchedule } from "../../services/clinic/seed";
+import { DOCTOR_STATUSES, GENDERS, type DoctorStatus, type Gender } from "../../services/clinic/types";
 import { useDialogs } from "../actions";
 import { resizeImage } from "../files";
 import { Modal, useAction, useToast } from "../ui/overlays";

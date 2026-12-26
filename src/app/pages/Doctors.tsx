@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { navigate } from "../../router";
-import { assignPatient, availability, deleteDoctor, doctorSummary, workingDaysLabel, workingHoursLabel } from "../../services/mockBackend/doctorService";
-import { WEEKDAYS, type Doctor } from "../../services/mockBackend/types";
-import { formatTime, weekday } from "../../services/mockBackend/utils";
+import { assignPatient, availability, deleteDoctor, doctorSummary, workingDaysLabel, workingHoursLabel } from "../../services/clinic/doctorService";
+import { WEEKDAYS, type Doctor } from "../../services/clinic/types";
+import { formatTime, weekday } from "../../services/clinic/utils";
 import { useDialogs } from "../actions";
 import { useAction, useConfirm } from "../ui/overlays";
 import { Btn, Card, CardTitle, EmptyState, Facts, FilterDropdown, PageHeader, PatientAvatar, Person, SearchBar, Select, StatCard, StatusBadge, Toolbar } from "../ui/ui";
+import { useAccess } from "../session";
 import { useData } from "../useData";
 import { AppointmentTable } from "./Appointments";
 
@@ -29,8 +30,8 @@ function DoctorCard({ doctor }: { doctor: Doctor }) {
       </div>
       <div className="mt-3 flex gap-2">
         <Btn variant="primary" className="flex-1" onClick={() => navigate(`/app/doctors/${doctor.id}`)}>View Profile</Btn>
-        <Btn onClick={() => open({ kind: "doctor", id: doctor.id })}>Edit</Btn>
-        <Btn variant="accent" disabled={doctor.status !== "Active"} title={doctor.status === "Active" ? undefined : `${doctor.name} is ${doctor.status.toLowerCase()}`} onClick={() => open({ kind: "booking", doctorId: doctor.id })}>Book</Btn>
+        <Btn needs="saveDoctor" onClick={() => open({ kind: "doctor", id: doctor.id })}>Edit</Btn>
+        <Btn needs="createAppointment" variant="accent" disabled={doctor.status !== "Active"} title={doctor.status === "Active" ? undefined : `${doctor.name} is ${doctor.status.toLowerCase()}`} onClick={() => open({ kind: "booking", doctorId: doctor.id })}>Book</Btn>
       </div>
     </article>
   );
@@ -56,7 +57,7 @@ export function Doctors() {
 
   return (
     <>
-      <PageHeader title="Doctors" description={`${db.doctors.length} doctors`} actions={<Btn variant="primary" icon="plus" onClick={() => open({ kind: "doctor" })}>Add Doctor</Btn>} />
+      <PageHeader title="Doctors" description={`${db.doctors.length} doctors`} actions={<Btn needs="saveDoctor" variant="primary" icon="plus" onClick={() => open({ kind: "doctor" })}>Add Doctor</Btn>} />
       <Toolbar>
         <SearchBar value={q} onChange={(v) => { setQ(v); setPage(0); }} placeholder="Search doctors" />
         <FilterDropdown label="Specialty" value={specialty} onChange={setSpecialty} options={[...new Set(db.doctors.map((d) => d.specialty))].sort()} />
@@ -64,7 +65,7 @@ export function Doctors() {
         <Select aria-label="Sort doctors" className="!w-auto" value={sort} onChange={(e) => setSort(e.target.value)} options={[{ value: "name", label: "Sort: Name" }, { value: "specialty", label: "Sort: Specialty" }, { value: "fee", label: "Sort: Fee" }]} />
       </Toolbar>
       {rows.length ? <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{rows.slice(current * 12, current * 12 + 12).map((d) => <DoctorCard key={d.id} doctor={d} />)}</div>
-        : <Card><EmptyState title={db.doctors.length ? "No doctors match" : "No doctors yet"} action={<Btn onClick={() => open({ kind: "doctor" })}>Add Doctor</Btn>} /></Card>}
+        : <Card><EmptyState title={db.doctors.length ? "No doctors match" : "No doctors yet"} action={<Btn needs="saveDoctor" onClick={() => open({ kind: "doctor" })}>Add Doctor</Btn>} /></Card>}
       {pages > 1 && <div className="mt-3 flex items-center justify-end gap-2 text-xs"><Btn small disabled={!current} onClick={() => setPage(current - 1)}>Previous</Btn>Page {current + 1} of {pages}<Btn small disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>Next</Btn></div>}
     </>
   );
@@ -77,6 +78,7 @@ export function DoctorDetail({ id }: { id: string }) {
   const confirm = useConfirm();
   const { busy, run } = useAction();
   const [assign, setAssign] = useState("");
+  const { may, sees } = useAccess();
   const d = data.doctor(id);
   if (!d) return <EmptyState title="Doctor not found" action={<a href="/app/doctors" className="text-sm underline">Back to doctors</a>} />;
   const s = doctorSummary(db, id);
@@ -90,12 +92,12 @@ export function DoctorDetail({ id }: { id: string }) {
   return (
     <>
       <PageHeader back={{ href: "/app/doctors", label: "All doctors" }} title={d.name} description={<span className="flex flex-wrap items-center gap-2">{d.specialty}<StatusBadge status={d.status} /><StatusBadge status={availability(db, d).state} /></span>}
-        actions={<><Btn onClick={() => open({ kind: "doctor", id })}>Edit Doctor</Btn><Btn variant="primary" disabled={d.status !== "Active"} onClick={() => open({ kind: "booking", doctorId: id })}>Book Appointment</Btn><Btn variant="accent" onClick={() => navigate(`/app/calendar?doctor=${id}`)}>View Calendar</Btn></>} />
+        actions={<><Btn needs="saveDoctor" onClick={() => open({ kind: "doctor", id })}>Edit Doctor</Btn><Btn needs="createAppointment" variant="primary" disabled={d.status !== "Active"} onClick={() => open({ kind: "booking", doctorId: id })}>Book Appointment</Btn><Btn variant="accent" onClick={() => navigate(`/app/calendar?doctor=${id}`)}>View Calendar</Btn></>} />
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         <StatCard label="Today’s appointments" value={s.today.filter((a) => a.status !== "Cancelled").length} />
         <StatCard label="Assigned patients" value={s.assignedPatients.length} />
         <StatCard label="Consultation fee" value={data.money(d.fee)} note={`${d.slotMinutes}-minute slots`} />
-        <StatCard accent label="Revenue generated" value={data.money(s.revenue)} note="Payments on their appointments" />
+        {sees("payments") && <StatCard accent label="Revenue generated" value={data.money(s.revenue)} note="Payments on their appointments" />}
       </div>
       <div className="mt-2 grid grid-cols-1 gap-2 lg:grid-cols-2">
         <Card>
@@ -104,7 +106,7 @@ export function DoctorDetail({ id }: { id: string }) {
           <div className="mt-2"><Facts items={[["Experience", `${d.experience} years`], ["Gender", d.gender], ["Phone", d.phone], ["Email", d.email]]} /></div>
         </Card>
         <Card>
-          <CardTitle title="Weekly schedule" action={<Btn small onClick={() => open({ kind: "doctor", id })}>Configure</Btn>} />
+          <CardTitle title="Weekly schedule" action={<Btn needs="saveDoctor" small onClick={() => open({ kind: "doctor", id })}>Configure</Btn>} />
           <Facts items={d.schedule.map((day, i) => [WEEKDAYS[i], day.on ? <span>{formatTime(day.start)} – {formatTime(day.end)}{day.breakStart && <span className="block text-[11px] font-normal text-ink/45">Break {formatTime(day.breakStart)} – {formatTime(day.breakEnd)}</span>}</span> : <span className="text-ink/40">Off</span>])} />
         </Card>
         <Card className="lg:col-span-2"><CardTitle title="Today’s appointments" /><AppointmentTable rows={s.today} hide="Doctor" empty={<EmptyState title="Nothing today" />} /></Card>
@@ -112,14 +114,14 @@ export function DoctorDetail({ id }: { id: string }) {
         <Card className="lg:col-span-2"><CardTitle title="Appointment history" /><AppointmentTable rows={history} hide="Doctor" empty={<EmptyState title="No past appointments" />} /></Card>
         <Card className="lg:col-span-2">
           <CardTitle title={`Assigned patients (${s.assignedPatients.length})`} />
-          <form className="mb-3 flex flex-wrap gap-2" onSubmit={async (e) => { e.preventDefault(); if (assign && (await run(() => assignPatient(assign, id), "Patient assigned."))) setAssign(""); }}>
+          {may("assignPatient") && <form className="mb-3 flex flex-wrap gap-2" onSubmit={async (e) => { e.preventDefault(); if (assign && (await run(() => assignPatient(assign, id), "Patient assigned."))) setAssign(""); }}>
             <Select aria-label="Patient to assign" className="!w-auto min-w-0 flex-1" placeholder="Assign a patient…" value={assign} onChange={(e) => setAssign(e.target.value)} options={db.patients.filter((p) => p.doctorId !== id).map((p) => ({ value: p.id, label: `${p.name} · ${p.id}${p.doctorId ? ` (now ${data.doctorName(p.doctorId)})` : ""}` }))} />
             <Btn type="submit" loading={busy} disabled={!assign}>Assign</Btn>
-          </form>
+          </form>}
           {s.assignedPatients.length ? <ul className="grid max-h-80 grid-cols-1 gap-1.5 overflow-y-auto sm:grid-cols-2 xl:grid-cols-3">{s.assignedPatients.map((p) => (
-            <li key={p.id} className="flex items-center justify-between gap-2 rounded-2xl border border-ink/10 p-2"><a href={`/app/patients/${p.id}`} className="min-w-0"><Person name={p.name} sub={p.id} /></a><Btn small variant="ghost" disabled={busy} onClick={() => run(() => assignPatient(p.id, ""), "Patient unassigned.")}>Remove</Btn></li>
+            <li key={p.id} className="flex items-center justify-between gap-2 rounded-2xl border border-ink/10 p-2"><a href={`/app/patients/${p.id}`} className="min-w-0"><Person name={p.name} sub={p.id} /></a><Btn needs="assignPatient" small variant="ghost" disabled={busy} onClick={() => run(() => assignPatient(p.id, ""), "Patient unassigned.")}>Remove</Btn></li>
           ))}</ul> : <EmptyState title="No patients assigned" />}
-          <Btn small variant="ghost" className="mt-4 text-[#97201a]" disabled={busy} onClick={remove}>Delete doctor</Btn>
+          <Btn needs="deleteDoctor" small variant="ghost" className="mt-4 text-[#97201a]" disabled={busy} onClick={remove}>Delete doctor</Btn>
         </Card>
       </div>
     </>

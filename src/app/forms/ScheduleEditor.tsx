@@ -1,4 +1,4 @@
-import { WEEKDAYS, type DaySchedule } from "../../services/mockBackend/types";
+import { WEEKDAYS, type DaySchedule } from "../../services/clinic/types";
 import { Btn, Input } from "../ui/ui";
 
 export function ScheduleEditor({ value, onChange }: { value: DaySchedule[]; onChange: (v: DaySchedule[]) => void }) {

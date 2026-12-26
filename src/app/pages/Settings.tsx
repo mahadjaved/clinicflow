@@ -1,12 +1,14 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { navigate } from "../../router";
-import { resetDemoData, restoreSeedData, STORAGE_KEY } from "../../services/mockBackend/database";
-import { restartOnboarding, saveSettings } from "../../services/mockBackend/settingsService";
-import { CLINIC_TYPES, CURRENCIES, TIMEZONES, WEEKDAYS, type Database, type NotificationKind } from "../../services/mockBackend/types";
+import { resetDemoData, restoreSeedData, STORAGE_KEY } from "../../services/clinic/database";
+import { restartOnboarding, saveSettings } from "../../services/clinic/settingsService";
+import { CLINIC_TYPES, CURRENCIES, TIMEZONES, WEEKDAYS, type Database, type NotificationKind } from "../../services/clinic/types";
 import { endDemoSession } from "../access";
 import { resizeImage } from "../files";
 import { useAction, useConfirm, useToast } from "../ui/overlays";
 import { Btn, Card, CardTitle, FormField, FormGrid, Input, Notice, PageHeader, Select, StatusBadge, Tabs, Textarea, Toggle } from "../ui/ui";
+import { useAccess } from "../session";
+import { PasswordCard } from "../PasswordCard";
 import { useData } from "../useData";
 
 const TABS = ["Clinic Profile", "Appointments", "Notifications", "Integrations", "Account", "Demo Data"] as const;
@@ -37,10 +39,12 @@ const NOTIFICATIONS: [NotificationKind, string][] = [["newPatient", "New patient
 
 export function Settings() {
   const { db } = useData();
+  const { live, role } = useAccess();
+  const tabs = live ? (role === "Clinic Admin" ? TABS.filter((t) => t !== "Demo Data") : (["Account"] as const)) : TABS;
   const confirm = useConfirm();
   const toast = useToast();
   const requested = new URLSearchParams(window.location.search).get("tab");
-  const [tab, setTab] = useState<(typeof TABS)[number]>(TABS.find((t) => t === requested) ?? "Clinic Profile");
+  const [tab, setTab] = useState<(typeof TABS)[number]>(tabs.find((t) => t === requested) ?? tabs[0]);
   // Remounts the section forms after a data reset so drafts don't go stale.
   const [version, setVersion] = useState(0);
 
@@ -62,7 +66,7 @@ export function Settings() {
   return (
     <>
       <PageHeader title="Settings" />
-      <div className="mb-2"><Tabs label="Settings section" tabs={TABS} value={tab} onChange={setTab} /></div>
+      <div className="mb-2"><Tabs label="Settings section" tabs={tabs} value={tab} onChange={setTab} /></div>
       <div className="max-w-4xl" key={version}>
         {tab === "Clinic Profile" && (
           <SettingsForm section="clinic" title="Clinic profile">{(v, set) => (
@@ -102,14 +106,14 @@ export function Settings() {
         )}
         {tab === "Notifications" && (
           <SettingsForm section="notifications" title="In-app notifications">{(v, set) => (
-            <><Notice tone="demo">Demo mode: these control the bell menu only. No email, SMS or push messages are sent.</Notice>
+            <><Notice tone={live ? "info" : "demo"}>These control the bell menu for everyone in the clinic. No email, SMS or push messages are sent.</Notice>
               <div className="divide-y divide-ink/8">{NOTIFICATIONS.map(([k, label]) => <Toggle key={k} label={label} checked={v[k]} onChange={(on) => set({ [k]: on } as Partial<Settings["notifications"]>)} />)}</div></>
           )}</SettingsForm>
         )}
         {tab === "Integrations" && (
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Card><CardTitle title="Instagram / Zernio" action={<StatusBadge status="Not Connected" />} /><p className="mb-4 text-[13px] text-ink/60">Lead capture from Instagram into your Lead Inbox.</p><Btn variant="primary" onClick={() => navigate("/app/integrations/instagram")}>Open setup</Btn></Card>
-            <Card><CardTitle title="Future integrations" /><p className="text-[13px] leading-relaxed text-ink/60">No other integrations are available in this demo, and none are connected.</p></Card>
+            <Card><CardTitle title="Future integrations" /><p className="text-[13px] leading-relaxed text-ink/60">No other integrations are available yet, and none are connected.</p></Card>
           </div>
         )}
         {tab === "Account" && (
@@ -117,12 +121,12 @@ export function Settings() {
             <SettingsForm section="account" title="Profile and preferences">{(v, set) => (
               <FormGrid>
                 <FormField label="Name"><Input value={v.name} onChange={(e) => set({ name: e.target.value })} /></FormField>
-                <FormField label="Email"><Input type="email" value={v.email} onChange={(e) => set({ email: e.target.value })} /></FormField>
+                <FormField label="Email" hint={live ? "You log in with this. An admin can change it on the Staff page." : undefined}><Input type="email" readOnly={live} value={v.email} onChange={(e) => set({ email: e.target.value })} /></FormField>
                 <FormField label="Rows per table page"><Select options={["5", "10", "20", "50"]} value={String(v.pageSize)} onChange={(e) => set({ pageSize: Number(e.target.value) })} /></FormField>
                 <FormField label="Default calendar view"><Select options={["month", "week", "day"]} value={v.calendarView} onChange={(e) => set({ calendarView: e.target.value as Settings["account"]["calendarView"] })} /></FormField>
               </FormGrid>
             )}</SettingsForm>
-            <Card><CardTitle title="Session" hint="Demo Mode. You aren’t signed in to any account." /><Btn onClick={() => { endDemoSession(); navigate("/login"); }}>Log out of demo</Btn></Card>
+            {live ? <PasswordCard /> : <Card><CardTitle title="Session" hint="Demo Mode. You aren’t signed in to any account." /><Btn onClick={() => { endDemoSession(); navigate("/login"); }}>Log out of demo</Btn></Card>}
           </div>
         )}
         {tab === "Demo Data" && (
@@ -133,7 +137,7 @@ export function Settings() {
               <div className="mt-4 flex flex-wrap gap-2"><Btn variant="danger" onClick={() => wipe("reset")}>Reset Demo Data</Btn><Btn onClick={() => wipe("restore")}>Restore Seed Data</Btn></div>
               <p className="mt-2 text-xs text-ink/55"><b>Reset</b> gives you an empty clinic. <b>Restore</b> brings back the sample clinic.</p>
             </Card>
-            <Card><CardTitle title="Onboarding preview" hint="What new clinics will see once signup is connected" /><div className="flex flex-wrap gap-2"><Btn variant="primary" onClick={() => navigate("/onboarding/clinic")}>{db.onboarding.completed || !db.onboarding.draft ? "Open onboarding" : "Resume onboarding"}</Btn><Btn onClick={() => { try { restartOnboarding(); navigate("/onboarding/clinic"); } catch (e) { toast((e as Error).message, true); } }}>Start onboarding over</Btn></div></Card>
+            <Card><CardTitle title="Onboarding preview" hint="What new clinics will see once signup is connected" /><div className="flex flex-wrap gap-2"><Btn variant="primary" onClick={() => navigate("/onboarding/clinic")}>{db.onboarding.completed || !db.onboarding.draft ? "Open onboarding" : "Resume onboarding"}</Btn><Btn onClick={async () => { try { await restartOnboarding(); navigate("/onboarding/clinic"); } catch (e) { toast((e as Error).message, true); } }}>Start onboarding over</Btn></div></Card>
           </div>
         )}
       </div>

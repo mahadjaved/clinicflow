@@ -1,77 +1,57 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { demoAvailable, startDemoSession } from "../../app/access";
+import { checkSession, useSession } from "../../app/session";
 import { navigate } from "../../router";
-import type { AuthResult } from "../../services/authService";
-import { LogoMark } from "../brand";
+import { INSTAGRAM_START } from "../../services/authService";
+import { Arrow, LogoMark } from "../brand";
 import AuthMessage from "./AuthMessage";
 import InstagramAuthButton from "./InstagramAuthButton";
-import { readPreview } from "./preview";
 
-export default function AuthCard({
-  title,
-  description,
-  buttonLabel,
-  authenticate,
-  switchPrompt,
-  switchLabel,
-  switchHref,
-}: {
+export default function AuthCard({ title, description, notice, submitLabel, busyLabel, onSubmit, destination, children, footnote, switcher, instagramLabel, leaveIfSignedIn }: {
   title: string;
-  description: string;
-  buttonLabel: string;
-  authenticate: () => Promise<AuthResult>;
-  switchPrompt: string;
-  switchLabel: string;
-  switchHref: string;
+  description: ReactNode;
+  notice?: ReactNode;
+  submitLabel: string;
+  busyLabel: string;
+  /** Rejects with a message to show. */
+  onSubmit: () => Promise<unknown>;
+  destination: string;
+  children: ReactNode;
+  footnote?: ReactNode;
+  switcher?: { prompt: string; label: string; href: string };
+  instagramLabel?: string;
+  leaveIfSignedIn?: boolean;
 }) {
-  const [preview] = useState(readPreview);
-  const [loading, setLoading] = useState(preview?.loading ?? false);
-  const [result, setResult] = useState<AuthResult | null>(preview?.result ?? null);
-  const [isPreview, setIsPreview] = useState(Boolean(preview?.result));
-  const mounted = useRef(true);
-  const busy = useRef(false);
+  const session = useSession();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const running = useRef(false);
 
-  useEffect(() => {
-    mounted.current = true;
-    // Returning with the browser's Back button from Instagram can restore the
-    // page from cache mid-request; make sure the button isn't stuck.
-    const reset = (event: PageTransitionEvent) => {
-      if (!event.persisted) return;
-      busy.current = false;
-      setLoading(false);
-    };
-    window.addEventListener("pageshow", reset);
-    return () => {
-      mounted.current = false;
-      window.removeEventListener("pageshow", reset);
-    };
-  }, []);
+  // Someone who is already signed in has no use for these screens. While the form is being sent, it decides where to go.
+  useEffect(() => { if (leaveIfSignedIn) void checkSession(); }, [leaveIfSignedIn]);
+  useEffect(() => { if (leaveIfSignedIn && session.state === "in" && !running.current) navigate("/app/dashboard", true); }, [leaveIfSignedIn, session.state]);
 
-  const start = async () => {
-    if (busy.current) return;
-    busy.current = true;
-    setLoading(true);
-    setResult(null);
-    setIsPreview(false);
-    let next: AuthResult;
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError("");
     try {
-      next = await authenticate();
-    } catch {
-      next = { status: "error", message: "Something went wrong while contacting Instagram. Check your connection and try again." };
+      await onSubmit();
+      await checkSession();
+      navigate(destination, true);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      running.current = false;
+      setBusy(false);
     }
-    busy.current = false;
-    if (!mounted.current) return;
-    // DEVELOPMENT ONLY: until Instagram is connected, the button opens the demo
-    // portal. This is not a sign-in, and production builds never take this path.
-    // TODO(integration): remove once authenticate() can return a real success.
-    if (demoAvailable && next.status === "not_configured") {
-      startDemoSession();
-      navigate("/app/dashboard");
-      return;
-    }
-    setLoading(false);
-    setResult(next);
   };
+
+  // Moves keyboard and screen reader users to the problem.
+  const problem = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (error) problem.current?.focus(); }, [error]);
 
   return (
     <div className="rise w-full max-w-[440px] rounded-3xl bg-white p-5 shadow-2xl shadow-ink/5 sm:p-9">
@@ -80,39 +60,40 @@ export default function AuthCard({
         <span className="text-[15px] font-semibold tracking-[-0.03em]">ClinicFlow</span>
       </div>
 
-      <h1 className="mt-8 text-[clamp(2.4rem,4vw,3.25rem)] font-medium leading-[0.98] tracking-[-0.055em]">{title}</h1>
+      <h1 className="mt-7 text-[clamp(2.2rem,3.6vw,2.9rem)] font-medium leading-[0.98] tracking-[-0.055em]">{title}</h1>
       <p className="mt-3 text-[15px] leading-relaxed text-ink/60">{description}</p>
+      {notice && <div className="mt-5">{notice}</div>}
 
-      <div className="mt-8">
-        <InstagramAuthButton label={buttonLabel} loading={loading} onClick={start} describedBy="instagram-note" />
-        <p id="instagram-note" className="mt-3 text-center text-xs leading-relaxed text-ink/55">
-          {demoAvailable
-            ? "Instagram isn’t connected yet. This opens the demo portal with sample data."
-            : "Securely connect your Instagram account to continue."}
-        </p>
-        <div aria-live="polite" className={result ? "mt-4" : ""}>
-          {result && <AuthMessage result={result} preview={isPreview} />}
+      <form onSubmit={submit} className="mt-6 space-y-4">
+        {children}
+        <div ref={problem} tabIndex={-1} className="outline-none">
+          {error && <AuthMessage error title="That didn’t work">{error}</AuthMessage>}
         </div>
-      </div>
+        <button type="submit" disabled={busy} aria-busy={busy}
+          className="group flex min-h-14 w-full items-center justify-between gap-3 rounded-full bg-ink p-2 pl-6 text-white transition-all duration-300 hover:-translate-y-0.5 hover:bg-black hover:shadow-xl hover:shadow-ink/20 active:translate-y-0 disabled:cursor-wait disabled:opacity-75">
+          <span className="text-[15px] font-medium">{busy ? busyLabel : submitLabel}</span>
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-ink transition-transform duration-300 group-enabled:group-hover:rotate-45">
+            {busy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-ink/20 border-t-ink motion-reduce:animate-none" aria-hidden="true" /> : <Arrow />}
+          </span>
+        </button>
+      </form>
 
-      <p className="mt-6 text-center text-xs leading-relaxed text-ink/55">
-        By continuing, you agree to ClinicFlow’s{" "}
-        <a href="/terms" className="font-medium text-ink underline underline-offset-2">
-          Terms of Service
-        </a>{" "}
-        and{" "}
-        <a href="/privacy" className="font-medium text-ink underline underline-offset-2">
-          Privacy Policy
-        </a>
-        .
-      </p>
+      {session.instagram && instagramLabel && (
+        <div className="mt-3"><InstagramAuthButton label={instagramLabel} loading={false} onClick={() => window.location.assign(INSTAGRAM_START)} /></div>
+      )}
+      {footnote}
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-paper py-2 pl-4 pr-2">
-        <p className="text-[13px] text-ink/65">{switchPrompt}</p>
-        <a href={switchHref} className="rounded-full bg-white px-4 py-2 text-[13px] font-semibold transition-colors hover:bg-ink hover:text-white">
-          {switchLabel}
-        </a>
-      </div>
+      {switcher && (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-paper py-2 pl-4 pr-2">
+          <p className="text-[13px] text-ink/65">{switcher.prompt}</p>
+          <a href={switcher.href} className="rounded-full bg-white px-4 py-2 text-[13px] font-semibold transition-colors hover:bg-ink hover:text-white">{switcher.label}</a>
+        </div>
+      )}
+      {demoAvailable && (
+        <p className="mt-4 text-center text-xs text-ink/55">
+          Development only: <button type="button" className="font-semibold text-ink underline underline-offset-2" onClick={() => { startDemoSession(); navigate("/app/dashboard"); }}>open the demo with sample data</button>
+        </p>
+      )}
     </div>
   );
 }

@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from "react";
-import { deleteExpense } from "../../services/mockBackend/expenseService";
-import { deletePayment, paymentState } from "../../services/mockBackend/paymentService";
-import { bucketsBetween, chartBounds, expensesIn, financeSummary, groupTotals, inRange, rangeFor, revenueIn } from "../../services/mockBackend/reportService";
-import { EXPENSE_CATEGORIES, PAYMENT_METHODS, type Appointment, type Expense, type Payment } from "../../services/mockBackend/types";
-import { sum } from "../../services/mockBackend/utils";
+import { deleteExpense } from "../../services/clinic/expenseService";
+import { deletePayment, paymentState } from "../../services/clinic/paymentService";
+import { bucketsBetween, chartBounds, expensesIn, financeSummary, groupTotals, inRange, rangeFor, revenueIn } from "../../services/clinic/reportService";
+import { EXPENSE_CATEGORIES, PAYMENT_METHODS, type Appointment, type Expense, type Payment } from "../../services/clinic/types";
+import { sum } from "../../services/clinic/utils";
 import { useDialogs } from "../actions";
 import { downloadCsv } from "../files";
 import { DataTable, NoMatches } from "../ui/DataTable";
@@ -11,6 +11,7 @@ import { BarChart, BreakdownBars } from "../ui/charts";
 import { Drawer, useAction, useConfirm } from "../ui/overlays";
 import { RangeFilter } from "../ui/RangeFilter";
 import { Btn, Card, CardTitle, ChartCard, DatePicker, EmptyState, Facts, FilterDropdown, PageHeader, Person, SearchBar, StatCard, StatusBadge, Tabs, Toolbar } from "../ui/ui";
+import { useAccess } from "../session";
 import { useData } from "../useData";
 
 export function Finance() {
@@ -26,7 +27,7 @@ export function Finance() {
   return (
     <>
       <PageHeader title="Financial Overview" description={range.preset === "All Time" ? "All recorded activity" : `${data.date(range.from)} – ${data.date(range.to)}`}
-        actions={<><Btn onClick={() => open({ kind: "expense" })}>Add Expense</Btn><Btn variant="primary" onClick={() => open({ kind: "payment" })}>Record Payment</Btn></>} />
+        actions={<><Btn needs="saveExpense" onClick={() => open({ kind: "expense" })}>Add Expense</Btn><Btn needs="savePayment" variant="primary" onClick={() => open({ kind: "payment" })}>Record Payment</Btn></>} />
       <RangeFilter value={range} onChange={setRange} today={today} />
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard accent label="Total Revenue" value={data.money(s.revenue)} note="Patient payments recorded in this period" />
@@ -53,6 +54,7 @@ export function PaymentTable({ rows, hidePatient, empty, resetKey }: { rows: Pay
   const confirm = useConfirm();
   const { run } = useAction();
   const [viewing, setViewing] = useState("");
+  const { opens } = useAccess();
   const appt = (p: Payment) => data.db.appointments.find((a) => a.id === p.appointmentId);
   const state = (p: Payment) => { const a = appt(p); return a ? paymentState(a, data.paid.get(a.id) ?? 0) : "Paid"; };
   const view = data.db.payments.find((p) => p.id === viewing);
@@ -71,10 +73,10 @@ export function PaymentTable({ rows, hidePatient, empty, resetKey }: { rows: Pay
         ]} />
       {view && (
         <Drawer title={`Payment ${view.id}`} onClose={() => setViewing("")} footer={<>
-          <Btn variant="ghost" className="mr-auto text-[#97201a]" onClick={async () => { if (await confirm({ title: "Delete this payment?", message: `${data.money(view.amount)} will be removed from revenue and the balance will reopen.`, confirmLabel: "Delete payment", danger: true }) && (await run(() => deletePayment(view.id), "Payment deleted."))) setViewing(""); }}>Delete</Btn>
-          <Btn variant="primary" onClick={() => { setViewing(""); open({ kind: "payment", id: view.id }); }}>Edit payment</Btn>
+          <Btn needs="deletePayment" variant="ghost" className="mr-auto text-[#97201a]" onClick={async () => { if (await confirm({ title: "Delete this payment?", message: `${data.money(view.amount)} will be removed from revenue and the balance will reopen.`, confirmLabel: "Delete payment", danger: true }) && (await run(() => deletePayment(view.id), "Payment deleted."))) setViewing(""); }}>Delete</Btn>
+          <Btn needs="savePayment" variant="primary" onClick={() => { setViewing(""); open({ kind: "payment", id: view.id }); }}>Edit payment</Btn>
         </>}>
-          <Facts items={[["Patient", <a className="underline" href={`/app/patients/${view.patientId}`}>{data.patientName(view.patientId)}</a>], ["Appointment", view.appointmentId], ["Doctor", data.doctorName(appt(view)?.doctorId ?? "")], ["Amount", data.money(view.amount)], ["Method", view.method], ["Date", data.date(view.date)], ["Appointment balance", <StatusBadge status={state(view)} />], ["Notes", view.notes]]} />
+          <Facts items={[["Patient", opens("/app/patients") ? <a className="underline" href={`/app/patients/${view.patientId}`}>{data.patientName(view.patientId)}</a> : data.patientName(view.patientId)], ["Appointment", view.appointmentId], ["Doctor", data.doctorName(appt(view)?.doctorId ?? "")], ["Amount", data.money(view.amount)], ["Method", view.method], ["Date", data.date(view.date)], ["Appointment balance", <StatusBadge status={state(view)} />], ["Notes", view.notes]]} />
         </Drawer>
       )}
     </>
@@ -107,7 +109,7 @@ export function Payments() {
   return (
     <>
       <PageHeader title="Payments" description={tab === "Transactions" ? `${transactions.length} transactions · ${data.money(sum(transactions, (p) => p.amount))}` : `${balances.length} balances · ${data.money(sum(balances, (a) => a.fee - (data.paid.get(a.id) ?? 0)))} due`}
-        actions={<><Btn icon="download" onClick={exportRows} disabled={!(tab === "Transactions" ? transactions : balances).length}>Export CSV</Btn><Btn variant="primary" icon="plus" onClick={() => open({ kind: "payment" })}>Record Payment</Btn></>} />
+        actions={<><Btn icon="download" onClick={exportRows} disabled={!(tab === "Transactions" ? transactions : balances).length}>Export CSV</Btn><Btn needs="savePayment" variant="primary" icon="plus" onClick={() => open({ kind: "payment" })}>Record Payment</Btn></>} />
       <div className="mb-2"><Tabs label="Payment view" tabs={PAY_TABS} value={tab} onChange={(t) => { setTab(t); setStatus(""); }} /></div>
       <Card>
         <Toolbar>
@@ -130,7 +132,7 @@ export function Payments() {
               { header: "Fee", align: "right", cell: (a) => data.money(a.fee) },
               { header: "Due", align: "right", cell: (a) => <b>{data.money(a.fee - (data.paid.get(a.id) ?? 0))}</b>, sort: (a) => a.fee - (data.paid.get(a.id) ?? 0) },
               { header: "Status", cell: (a) => <StatusBadge status={stateOf(a)} /> },
-              { header: "Action", cell: (a) => <Btn small variant="accent" onClick={() => open({ kind: "payment", appointmentId: a.id })}>Record Payment</Btn> },
+              { header: "Action", cell: (a) => <Btn needs="savePayment" small variant="accent" onClick={() => open({ kind: "payment", appointmentId: a.id })}>Record Payment</Btn> },
             ]} />
         )}
       </Card>
@@ -153,7 +155,7 @@ export function Expenses() {
   return (
     <>
       <PageHeader title="Expenses" description={`${rows.length} expenses · ${data.money(sum(rows, (e) => e.amount))}`}
-        actions={<><Btn icon="download" disabled={!rows.length} onClick={() => downloadCsv("clinicflow-expenses.csv", ["Name", "Category", "Amount", "Currency", "Date", "Method", "Description"], rows.map((e) => [e.name, e.category, e.amount, db.settings.clinic.currency, e.date, e.method, e.description]))}>Export CSV</Btn><Btn variant="primary" icon="plus" onClick={() => open({ kind: "expense" })}>Add Expense</Btn></>} />
+        actions={<><Btn icon="download" disabled={!rows.length} onClick={() => downloadCsv("clinicflow-expenses.csv", ["Name", "Category", "Amount", "Currency", "Date", "Method", "Description"], rows.map((e) => [e.name, e.category, e.amount, db.settings.clinic.currency, e.date, e.method, e.description]))}>Export CSV</Btn><Btn needs="saveExpense" variant="primary" icon="plus" onClick={() => open({ kind: "expense" })}>Add Expense</Btn></>} />
       <RangeFilter value={range} onChange={setRange} today={today} />
       <div className="grid grid-cols-1 gap-2 xl:grid-cols-[minmax(0,1fr)_320px]">
         <Card>
@@ -166,7 +168,7 @@ export function Expenses() {
               { header: "Amount", align: "right", cell: (e) => <b className="whitespace-nowrap">{data.money(e.amount)}</b>, sort: (e) => e.amount },
               { header: "Date", cell: (e) => <span className="whitespace-nowrap">{data.date(e.date)}</span>, sort: (e) => e.date },
               { header: "Method", cell: (e) => e.method },
-              { header: "Actions", cell: (e) => <span className="inline-flex gap-1"><Btn small onClick={() => open({ kind: "expense", id: e.id })}>Edit</Btn><Btn small onClick={() => remove(e)}>Delete</Btn></span> },
+              { header: "Actions", cell: (e) => <span className="inline-flex gap-1"><Btn needs="saveExpense" small onClick={() => open({ kind: "expense", id: e.id })}>Edit</Btn><Btn small onClick={() => remove(e)}>Delete</Btn></span> },
             ]} />
         </Card>
         <Card className="self-start"><CardTitle title="By category" /><BreakdownBars format={data.money} items={groupTotals(rows, (e) => e.category, (e) => e.amount)} /></Card>

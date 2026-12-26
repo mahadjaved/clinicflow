@@ -1,14 +1,15 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { saveExpense } from "../../services/mockBackend/expenseService";
-import { createLead } from "../../services/mockBackend/leadService";
-import { saveRecord } from "../../services/mockBackend/patientService";
-import { remainingOn, savePayment } from "../../services/mockBackend/paymentService";
-import { PERMISSIONS, saveStaff } from "../../services/mockBackend/staffService";
-import { EXPENSE_CATEGORIES, LEAD_SOURCES, PAYMENT_METHODS, STAFF_ROLES, type ExpenseCategory, type LeadSource, type PaymentMethod, type StaffRole } from "../../services/mockBackend/types";
-import { formatTime } from "../../services/mockBackend/utils";
+import { saveExpense } from "../../services/clinic/expenseService";
+import { createLead } from "../../services/clinic/leadService";
+import { saveRecord } from "../../services/clinic/patientService";
+import { remainingOn, savePayment } from "../../services/clinic/paymentService";
+import { PERMISSIONS, saveStaff } from "../../services/clinic/staffService";
+import { EXPENSE_CATEGORIES, LEAD_SOURCES, PAYMENT_METHODS, STAFF_ROLES, type ExpenseCategory, type LeadSource, type PaymentMethod, type StaffRole } from "../../services/clinic/types";
+import { formatTime } from "../../services/clinic/utils";
 import { useDialogs } from "../actions";
 import { Modal, useAction } from "../ui/overlays";
 import { Btn, DatePicker, FormField, FormGrid, Input, Notice, Select, Textarea } from "../ui/ui";
+import { useAccess } from "../session";
 import { useData } from "../useData";
 
 function FormModal({ title, submitLabel = "Save", busy, disabled, onSubmit, children }: { title: string; submitLabel?: string; busy: boolean; disabled?: boolean; onSubmit: () => void; children: ReactNode }) {
@@ -79,7 +80,7 @@ export function PaymentForm({ id, patientId, appointmentId }: { id?: string; pat
         <FormField label="Payment date" required><DatePicker max={today} {...field("date")} /></FormField>
         <FormField label="Notes" wide><Textarea {...field("notes")} /></FormField>
       </FormGrid>
-      <p className="mt-3 text-[11px] text-ink/50">Demo record only. No money is collected or moved.</p>
+      <p className="mt-3 text-[11px] text-ink/50">This records a payment you’ve received. ClinicFlow doesn’t collect or move money.</p>
     </FormModal>
   );
 }
@@ -107,6 +108,8 @@ export function ExpenseForm({ id }: { id?: string }) {
 }
 
 export function StaffForm({ id }: { id?: string }) {
+  const { live, role } = useAccess();
+  const admin = !live || role === "Clinic Admin";
   const { db, today } = useData();
   const { busy, error, submit } = useSubmit();
   const { v, field } = useFields(() => {
@@ -120,17 +123,18 @@ export function StaffForm({ id }: { id?: string }) {
         <FormField label="Full name" required><Input {...field("name")} /></FormField>
         <FormField label="Email" required><Input type="email" {...field("email")} /></FormField>
         <FormField label="Phone" required><Input type="tel" {...field("phone")} /></FormField>
-        <FormField label="Role" hint={`Planned access: ${PERMISSIONS[v.role as StaffRole].join(", ")}`}><Select options={STAFF_ROLES} {...field("role")} /></FormField>
+        <FormField label="Role" hint={live && !admin && id ? "Only a clinic admin can change this." : `${live ? "Access" : "Planned access"}: ${PERMISSIONS[v.role as StaffRole].join(", ")}`}><Select disabled={live && !admin && !!id} options={admin || (id && v.role === "Clinic Admin") ? STAFF_ROLES : STAFF_ROLES.filter((r) => r !== "Clinic Admin")} {...field("role")} /></FormField>
         <FormField label="Department"><Input {...field("department")} /></FormField>
         <FormField label="Status"><Select options={["Active", "Inactive"]} {...field("status")} /></FormField>
         <FormField label="Join date" required><DatePicker max={today} {...field("joinDate")} /></FormField>
       </FormGrid>
-      <p className="mt-3 text-[11px] text-ink/50">Demo mode: no invitation email is sent and roles don’t restrict access yet.</p>
+      <p className="mt-3 text-[11px] text-ink/50">{live ? "Saving doesn’t give them access. A clinic admin can create a login link from their profile. A doctor’s login shows the doctor profile with the same email." : "Demo mode: no logins are created and roles don’t restrict access here."}</p>
     </FormModal>
   );
 }
 
 export function RecordForm({ patientId, id }: { patientId: string; id?: string }) {
+  const { live } = useAccess();
   const { db, today, doctorOptions } = useData();
   const { busy, error, submit } = useSubmit();
   const { v, field } = useFields(() => {
@@ -149,7 +153,7 @@ export function RecordForm({ patientId, id }: { patientId: string; id?: string }
         <FormField label="Prescription / medication notes" wide><Textarea {...field("prescription")} /></FormField>
         <FormField label="Follow-up recommendation" wide><Textarea {...field("followUp")} /></FormField>
       </FormGrid>
-      <p className="mt-3 text-[11px] text-ink/50">Written by authorised clinic staff. ClinicFlow does not generate diagnoses or treatment advice. Demo data only: don’t enter real patient information.</p>
+      <p className="mt-3 text-[11px] text-ink/50">Written by authorised clinic staff. ClinicFlow does not generate diagnoses or treatment advice.{!live && " Demo data only: don’t enter real patient information."}</p>
     </FormModal>
   );
 }

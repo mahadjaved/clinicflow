@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LogoMark } from "../../components/brand";
 import { navigate } from "../../router";
-import { useDb } from "../../services/mockBackend/database";
-import { finishOnboarding, freshDraft, onboardingStepError, restartOnboarding, saveOnboarding } from "../../services/mockBackend/settingsService";
-import { CLINIC_TYPES, WEEKDAYS, type OnboardingDraft } from "../../services/mockBackend/types";
+import { useDb } from "../../services/clinic/database";
+import { finishOnboarding, freshDraft, onboardingStepError, restartOnboarding, saveOnboarding } from "../../services/clinic/settingsService";
+import { CLINIC_TYPES, WEEKDAYS, type OnboardingDraft } from "../../services/clinic/types";
 import { ScheduleEditor } from "../forms/ScheduleEditor";
+import { useAccess } from "../session";
 import { useAction } from "../ui/overlays";
 import { Btn, FormField, FormGrid, Icon, Input, Notice, Select } from "../ui/ui";
 
@@ -17,16 +18,35 @@ export function Onboarding() {
   const [draft, setDraft] = useState<OnboardingDraft>(() => db.onboarding.draft ?? freshDraft(db));
   const [step, setStep] = useState(() => (db.onboarding.completed && !db.onboarding.draft ? 1 : db.onboarding.step));
   const [error, setError] = useState("");
+  const { live } = useAccess();
+
+  /* Typing is saved in small batches, and anything still waiting is saved on the way out. */
+  const waiting = useRef<{ timer: number; save: () => void } | null>(null);
+  const cancelSave = () => {
+    if (waiting.current) window.clearTimeout(waiting.current.timer);
+    waiting.current = null;
+  };
+  const flush = () => {
+    const save = waiting.current?.save;
+    cancelSave();
+    save?.();
+  };
+  const saveSoon = (nextStep: number, next: OnboardingDraft) => {
+    cancelSave();
+    const save = () => void saveOnboarding(nextStep, next).catch((e: Error) => setError(e.message));
+    if (!live) return save();
+    waiting.current = { save, timer: window.setTimeout(flush, 600) };
+  };
+  useEffect(() => {
+    window.addEventListener("pagehide", flush);
+    return () => { window.removeEventListener("pagehide", flush); flush(); };
+  }, []);
 
   /** Every change is saved, so a refresh resumes exactly here. */
   const update = (next: OnboardingDraft, nextStep = step) => {
     setDraft(next);
     setError("");
-    try {
-      saveOnboarding(nextStep, next);
-    } catch (e) {
-      setError((e as Error).message);
-    }
+    saveSoon(nextStep, next);
   };
   const go = (to: number, patch: Partial<OnboardingDraft> = {}) => {
     const next = { ...draft, ...patch };
@@ -42,6 +62,7 @@ export function Onboarding() {
 
   const finish = async (destination: string) => {
     setDone(true);
+    cancelSave();
     if (await run(() => finishOnboarding(draft), "Clinic setup saved.")) navigate(destination);
     else setDone(false);
   };
@@ -58,7 +79,7 @@ export function Onboarding() {
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-1.5 lg:grid-cols-[300px_minmax(0,1fr)]">
         <aside className="rounded-3xl bg-ink p-5 text-white lg:sticky lg:top-1.5 lg:h-[calc(100dvh-12px)]">
           <div className="flex items-center gap-2.5"><LogoMark /><span className="font-semibold tracking-[-0.03em]">ClinicFlow</span></div>
-          <p className="mt-4 inline-block rounded-full bg-lime px-3 py-1 text-[11px] font-semibold text-ink">Development preview</p>
+          {!live && <p className="mt-4 inline-block rounded-full bg-lime px-3 py-1 text-[11px] font-semibold text-ink">Development preview</p>}
           <p className="mt-4 text-2xl font-medium leading-tight tracking-[-0.04em] lg:text-3xl">Set up your clinic.</p>
           <ol className="mt-5 flex gap-1.5 lg:block lg:space-y-1">
             {STEPS.map((s, i) => (
@@ -68,7 +89,7 @@ export function Onboarding() {
               </li>
             ))}
           </ol>
-          <p className="mt-4 text-xs leading-relaxed text-white/50">Progress saves automatically in this browser. Nothing is created online.</p>
+          <p className="mt-4 text-xs leading-relaxed text-white/50">{live ? "Progress saves automatically, so you can come back later." : "Progress saves automatically in this browser. Nothing is created online."}</p>
           <a href="/app/dashboard" className="mt-3 inline-block text-xs font-semibold underline">Save and exit to dashboard</a>
         </aside>
 
@@ -118,7 +139,7 @@ export function Onboarding() {
             {step === 5 && (
               <>
                 <ul className="space-y-2">{checklist.map(([label, ok, detail]) => <li key={label} className="flex items-center gap-3 rounded-2xl border border-ink/10 p-3"><span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${ok ? "bg-lime" : "bg-mist text-ink/40"}`}>{ok ? <Icon name="check" className="h-4 w-4" /> : "–"}</span><span className="min-w-0"><span className="block text-[13px] font-semibold">{label}</span><span className="block truncate text-xs text-ink/55">{detail}</span></span></li>)}</ul>
-                <p className="text-xs text-ink/50">Finishing saves the clinic profile, doctor, working hours and settings to the demo database.</p>
+                <p className="text-xs text-ink/50">Finishing saves the clinic profile, doctor, working hours and settings{live ? "" : " to the demo database"}.</p>
               </>
             )}
             {error && <Notice tone="error">{error}</Notice>}
@@ -126,7 +147,7 @@ export function Onboarding() {
 
           <div className="mt-8 flex flex-wrap gap-2 border-t border-ink/8 pt-4">
             {step > 1 && <Btn onClick={() => go(step - 1)} disabled={busy}>Back</Btn>}
-            <Btn variant="ghost" className="mr-auto" disabled={busy} onClick={() => { try { restartOnboarding(); setDraft(freshDraft(db)); setStep(1); setError(""); } catch (e) { setError((e as Error).message); } }}>Start over</Btn>
+            <Btn variant="ghost" className="mr-auto" disabled={busy} onClick={async () => { cancelSave(); try { await restartOnboarding(); setDraft(freshDraft(db)); setStep(1); setError(""); } catch (e) { setError((e as Error).message); } }}>Start over</Btn>
             {step === 2 && <><Btn onClick={() => go(3, { doctorSkipped: true })}>Skip for now</Btn><Btn variant="primary" onClick={() => go(3, { doctorSkipped: false })}>Add doctor and continue</Btn></>}
             {(step === 1 || step === 3) && <Btn variant="primary" onClick={() => go(step + 1)}>Continue</Btn>}
             {step === 4 && <><Btn onClick={() => go(5, { instagram: "skipped" })}>Skip for now</Btn><Btn variant="primary" onClick={() => go(5, { instagram: "setup" })}>Set Up Instagram</Btn></>}

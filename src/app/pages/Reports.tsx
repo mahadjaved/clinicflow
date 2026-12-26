@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { bucketsBetween, chartBounds, doctorReport, financeSummary, groupTotals, inRange, rangeFor, revenueIn, expensesIn } from "../../services/mockBackend/reportService";
-import { outstandingFor } from "../../services/mockBackend/paymentService";
-import { leadStats } from "../../services/mockBackend/leadService";
+import { bucketsBetween, chartBounds, doctorReport, financeSummary, groupTotals, inRange, rangeFor, revenueIn, expensesIn } from "../../services/clinic/reportService";
+import { outstandingFor } from "../../services/clinic/paymentService";
+import { leadStats } from "../../services/clinic/leadService";
 import { downloadCsv } from "../files";
 import { DataTable } from "../ui/DataTable";
 import { BarChart, BreakdownBars } from "../ui/charts";
 import { RangeFilter } from "../ui/RangeFilter";
 import { Btn, Card, CardTitle, ChartCard, EmptyState, PageHeader, StatCard, Tabs } from "../ui/ui";
+import { useAccess } from "../session";
 import { useData } from "../useData";
 
 const REPORTS = ["Patients", "Appointments", "Doctors", "Financial", "Instagram Growth"] as const;
@@ -14,6 +15,7 @@ const REPORTS = ["Patients", "Appointments", "Doctors", "Financial", "Instagram 
 export function Reports() {
   const data = useData();
   const { db, today } = data;
+  const { live, sees, opens } = useAccess();
   const [report, setReport] = useState<(typeof REPORTS)[number]>("Patients");
   const [range, setRange] = useState(() => rangeFor("Last 30 Days", today));
 
@@ -39,8 +41,8 @@ export function Reports() {
 
   return (
     <>
-      <PageHeader title="Reports" description="Calculated from your demo records" />
-      <div className="mb-2"><Tabs label="Report" tabs={REPORTS} value={report} onChange={setReport} /></div>
+      <PageHeader title="Reports" description="Calculated from your clinic’s records" />
+      <div className="mb-2"><Tabs label="Report" tabs={REPORTS.filter((r) => r !== "Instagram Growth" || sees("leads"))} value={report} onChange={setReport} /></div>
       <RangeFilter value={range} onChange={setRange} today={today} />
 
       {report === "Patients" && (<>
@@ -68,7 +70,7 @@ export function Reports() {
         <Card className="mt-2">
           <CardTitle title="Doctor performance" hint="Utilization = booked minutes ÷ scheduled minutes in the period, using current schedules" action={<Btn small icon="download" disabled={!doctors.length} onClick={() => downloadCsv("clinicflow-doctor-report.csv", ["Doctor", "Appointments", "Patients", "Revenue", "Utilization %"], doctors.map((d) => [d.doctor.name, d.appointments, d.patients, d.revenue, d.utilization]))}>Export CSV</Btn>} />
           <DataTable label="Doctor performance" rows={doctors} empty={<EmptyState title="No doctors yet" />} columns={[
-            { header: "Doctor", cell: (d) => <a className="font-semibold underline underline-offset-2" href={`/app/doctors/${d.id}`}>{d.doctor.name}</a>, sort: (d) => d.doctor.name },
+            { header: "Doctor", cell: (d) => opens("/app/doctors") ? <a className="font-semibold underline underline-offset-2" href={`/app/doctors/${d.id}`}>{d.doctor.name}</a> : <b>{d.doctor.name}</b>, sort: (d) => d.doctor.name },
             { header: "Appointments", align: "right", cell: (d) => d.appointments, sort: (d) => d.appointments },
             { header: "Patients", align: "right", cell: (d) => d.patients, sort: (d) => d.patients },
             { header: "Revenue", align: "right", cell: (d) => data.money(d.revenue), sort: (d) => d.revenue },
@@ -87,7 +89,7 @@ export function Reports() {
       </>)}
 
       {report === "Instagram Growth" && (<>
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-5"><StatCard label="Incoming leads" value={stats.total} note="Demo data" /><StatCard label="Leads contacted" value={contacted} /><StatCard label="Appointments from Instagram" value={fromInstagram.length} note="Booked for converted leads" /><StatCard label="Converted to patients" value={stats.converted} /><StatCard accent label="Conversion rate" value={`${stats.conversionRate}%`} note="Of leads received in period" /></div>
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-5"><StatCard label="Incoming leads" value={stats.total} note={live ? undefined : "Demo data"} /><StatCard label="Leads contacted" value={contacted} /><StatCard label="Appointments from Instagram" value={fromInstagram.length} note="Booked for converted leads" /><StatCard label="Converted to patients" value={stats.converted} /><StatCard accent label="Conversion rate" value={`${stats.conversionRate}%`} note="Of leads received in period" /></div>
         <div className={chartGrid}>
           <ChartCard title="Leads over time"><BarChart labels={labels} series={[{ name: "Received", color: "#d9d6ce", values: buckets.map((b) => db.leads.filter((l) => inRange(l.receivedAt, b)).length) }, { name: "Converted", color: "#141413", values: buckets.map((b) => db.leads.filter((l) => inRange(l.receivedAt, b) && l.patientId).length) }]} /></ChartCard>
           <ChartCard title="Leads by status"><BreakdownBars items={groupTotals(leads, (l) => l.status)} /></ChartCard>

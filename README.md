@@ -2,9 +2,9 @@
 
 **Your clinic. One system. Complete control.**
 
-ClinicFlow is a clinic management SaaS concept: a premium marketing site, an Instagram-only login and signup experience, and a complete **demo portal** for running a clinic day to day — patients, doctors, appointments, a calendar, Instagram leads, finances, staff, reports and settings.
+ClinicFlow is a clinic management system: a marketing site, accounts for clinics and their staff, and a portal for running a clinic day to day, with patients, doctors, appointments, a calendar, leads, finances, staff, reports and settings.
 
-> **This is a demo.** Instagram sign-in and the Instagram/Zernio integration are **placeholders**. Nothing connects to Instagram, Zernio or any server. The portal runs on **fictional sample data stored in your browser**. Don't enter real patient information.
+> **Before you use it with real patients:** put it online over HTTPS, set up automatic backups, write real Terms and Privacy pages, and check the health-data rules where you operate. Instagram isn't connected yet.
 
 ![ClinicFlow landing page](docs/screenshots/landing-hero.jpg)
 
@@ -13,14 +13,14 @@ ClinicFlow is a clinic management SaaS concept: a premium marketing site, an Ins
 | Area | What it does |
 | --- | --- |
 | **Marketing site** (`/`) | Animated splash, immersive masked-image sections, product modules, Instagram-to-CRM and finance previews. |
-| **Login / Signup** (`/login`, `/signup`) | Instagram is the only option. The service layer is a clearly marked placeholder, so real OAuth can be added later without touching the screens. |
+| **Accounts** (`/login`, `/signup`, `/join`) | Email and password. A clinic signs up, then its admin gives each staff member a one-time login link. |
 | **Dashboard** | Today's schedule, revenue and appointment charts, doctor availability, recent patients and leads, "needs attention" list, quick actions. |
 | **Patients** | Searchable, sortable, paginated CRM; profiles with appointments, medical records (entered by staff), payments and notes. |
 | **Doctors** | Cards and profiles with per-day schedules, breaks, fees, assigned patients and revenue. |
 | **Appointments & Calendar** | Six-step booking with real availability and double-booking prevention; month, week and day views; agenda list on phones. |
-| **Instagram Leads, Lead Inbox, Integration** | Lead pipeline, simulated inbox, lead → patient conversion with duplicate checks, and the Zernio setup page (always **Not Connected**). |
+| **Instagram Leads, Lead Inbox, Integration** | Lead pipeline, conversations entered by staff, lead → patient conversion with duplicate checks, and the Zernio setup page (always **Not Connected**). |
 | **Finance** | Overview, payments (transactions and open balances) and expenses with consistent revenue, expense and net-income maths. |
-| **Staff, Reports, Settings, Onboarding** | Team and roles (not enforced), derived reports, clinic settings, resumable onboarding. |
+| **Staff, Reports, Settings, Onboarding** | Team, logins and enforced roles, derived reports, clinic settings, resumable onboarding. |
 
 ### Screenshots
 
@@ -28,8 +28,8 @@ ClinicFlow is a clinic management SaaS concept: a premium marketing site, an Ins
 | --- | --- |
 | ![Dashboard](docs/screenshots/dashboard.jpg) <br> **Dashboard** | ![Calendar](docs/screenshots/calendar-week.jpg) <br> **Week calendar** |
 | ![Patients](docs/screenshots/patients.jpg) <br> **Patient CRM** | ![Finance](docs/screenshots/finance.jpg) <br> **Financial overview** |
-| ![Appointment detail](docs/screenshots/appointment-detail.jpg) <br> **Appointment detail** | ![Lead inbox](docs/screenshots/lead-inbox.jpg) <br> **Lead inbox (mock data)** |
-| ![Signup](docs/screenshots/signup.jpg) <br> **Instagram-only signup** | ![Onboarding](docs/screenshots/onboarding.jpg) <br> **Onboarding** |
+| ![Appointment detail](docs/screenshots/appointment-detail.jpg) <br> **Appointment detail** | ![Lead inbox](docs/screenshots/lead-inbox.jpg) <br> **Lead inbox (sample data)** |
+| ![Signup](docs/screenshots/signup.jpg) <br> **Signup** | ![Onboarding](docs/screenshots/onboarding.jpg) <br> **Onboarding** |
 
 <p>
   <img src="docs/screenshots/dashboard-mobile.jpg" alt="Dashboard on mobile" width="240">
@@ -39,65 +39,99 @@ ClinicFlow is a clinic management SaaS concept: a premium marketing site, an Ins
 
 ## Getting started
 
-Requires Node.js 20+.
+Requires Node.js 22 or newer.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open <http://localhost:5178> (or the address Vite prints).
+Open <http://localhost:5178> and choose **Get Started** to create a clinic. Data is saved in `data/clinicflow.db`.
 
-- **Marketing site:** `/`
-- **Portal:** go to `/login` and select **Continue with Instagram**, or open `/app/dashboard` and choose **Enter Demo Mode**.
-- **Onboarding preview:** `/onboarding/clinic`
+To look around with fictional data and one login for each role, run this and use the logins it prints:
 
 ```bash
-npm run build     # type-check + production build
-npm run preview   # serve the production build
+npm run sample-clinic
 ```
 
-## Demo Mode (important)
+In development, the login page also has **open the demo with sample data**. That demo needs no login and stays in your browser.
 
-Authentication isn't connected, so the portal is reachable **only in development** through Demo Mode. It is **not a sign-in** — no identity exists.
+### Commands
 
-- In `npm run dev`, the Instagram button opens the demo portal. The screen says so.
-- In a **production build the portal is not included at all**: `/app/*` and `/onboarding/*` redirect to `/login`, and the Instagram button reports that Instagram isn't configured.
-- Logging out of the demo clears only the demo session flag.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Website and server together, reloading as you edit |
+| `npm test` | Server tests |
+| `npm run build` then `npm start` | The production version, on <http://localhost:8787> |
+| `npm run reset-password -- someone@example.com` | Prints a temporary password. Use it if a clinic's only admin is locked out |
+| `npm run backup` | Copies the database into `data/backups` while the server runs |
 
-## Mock backend
+Putting it online is covered in [docs/DEPLOY.md](docs/DEPLOY.md).
 
-All portal screens read and write one shared store in `src/services/mockBackend/`, persisted to `localStorage` under `clinicflow_mock_db_v1`. A seed generates 8 doctors, 42 patients, ~300 appointments, 17 leads, ~190 payments, 15 expenses and 7 staff relative to today's date, internally consistent (no overlapping bookings, payments only on completed visits, and so on).
+## Accounts and roles
 
-- **Reset Demo Data** (Settings → Demo Data) gives an empty clinic. **Restore Seed Data** brings the sample clinic back.
-- Money rules: *revenue* = recorded payments; a *charge* exists once an appointment is **Completed**; *outstanding* = charges − payments per appointment; advance payments never offset other visits.
-- Bookings are validated on every save against working hours, breaks, buffer, existing appointments and the patient's own schedule.
-- All names, phone numbers and Instagram handles are fictional.
+- Signing up creates a clinic and makes that person its **Clinic Admin**.
+- To add someone, create them on the Staff page, open their profile and select **Create login link**. Send them the link yourself: ClinicFlow sends no email. It works once and lasts 7 days. The same button resets a forgotten password.
+- Deactivating someone signs them out immediately.
+- A doctor's login is matched to the doctor profile with the **same email**.
 
-## Connecting real Instagram sign-in later
+The server enforces these on every request:
 
-Everything goes through `src/services/authService.ts`, which contains marked `TODO(integration)` sections for the Instagram app ID, redirect URI, authorization URL, callback and token exchange, session cookies and user profile.
+| Role | Can use |
+| --- | --- |
+| Clinic Admin | Everything |
+| Manager | Patients, doctors, appointments, leads, staff, financial overview and reports. No medical visit records or clinic settings, and can't create admins or logins |
+| Receptionist | Patients, doctors, appointments, leads and recording payments. No visit records or expenses |
+| Doctor | Their own appointments and patients, including visit records. No payments, expenses or leads |
+| Finance Staff | Payments, expenses and reports. Patient names and contact details only, no health information |
 
-- **Never** put an app secret, access token or Zernio API key in frontend code or a `VITE_*` variable — Vite bundles those into public JavaScript.
-- Token exchange, sessions and any Zernio calls must run on a **server** you control.
-- Zernio's documented flow connects Instagram accounts to your Zernio workspace; it is not a login system. Treat sign-in (Instagram OAuth) and data import (Zernio, server-side) as separate steps.
-- Copy `.env.example` to `.env.local` (git-ignored) for local settings. Nothing reads them yet.
+The rules are in `src/services/clinic/permissions.ts` and `server/access.ts`.
+
+## How it works
+
+- The server (`server/`) uses Hono and one SQLite file. Each clinic's data is separate.
+- Rules such as double-booking checks and payment limits live in `src/services/clinic/`. The browser uses them to guide people, and the server runs the **same code** again on every change, one change at a time, so two people can't book the same slot.
+- Screens fetch other people's changes every 15 seconds and whenever the window gets focus.
+- Passwords are hashed with scrypt. Sessions are HttpOnly cookies that end after 12 hours without use, or after 7 days. Repeated wrong passwords are blocked for 15 minutes. Requests from other websites are refused.
+- Every sign-in and change is written to an `audit` table (who, what, when). There is no screen for it yet.
+- Money rules: *revenue* is recorded payments. A *charge* exists once an appointment is **Completed**. *Outstanding* is charges minus payments for each appointment, and advance payments never offset other visits.
+
+## Adding Instagram login
+
+This is prepared but switched off. The button is built and stays hidden until the server reports `instagram: true`, and each user row has an empty `instagram_id` column. The sign-in exchange itself is **not written**, because it can't be tested without a Meta app.
+
+You need a Meta app with Instagram login, plus App Review and Business Verification to serve clinics you don't own. Only professional (business or creator) Instagram accounts can sign in this way.
+
+Then, on the server:
+
+1. Add `GET /api/instagram/start`, which creates a single-use `state` value and redirects to Meta.
+2. Add the callback route, which checks `state`, exchanges the code using the app secret, and signs in the user whose `instagram_id` matches.
+3. Let signed-in users link their Instagram account in Settings, which fills in `instagram_id`.
+4. Return `instagram: true` from `/api/session`.
+
+Keep the app secret and access tokens on the server. Never put them in a `VITE_` variable, because those are public. Reading messages (Zernio) is a separate step from login.
 
 ## Tech stack
 
-React 19 · Vite 6 · TypeScript (strict) · Tailwind CSS 4. No UI or icon libraries — icons are inline SVG, and routing is a small History API router in `src/router.tsx`.
+React 19, Vite 6, strict TypeScript and Tailwind CSS 4 in the browser. Hono and better-sqlite3 on the server. There are no UI, icon, chart or router libraries.
 
 ## Project structure
 
 ```
 src/
   App.tsx                    Marketing site
-  Root.tsx, router.tsx       Routing (portal is dev-only)
-  pages/, components/auth/   Login, signup, callback, legal placeholders
-  services/authService.ts    Instagram auth placeholder + integration notes
-  services/mockBackend/      Store, seed data, and one service per domain
+  Root.tsx, router.tsx       Page addresses
+  pages/, components/auth/   Login, signup, login links, legal pages
+  services/clinic/           Clinic rules shared by browser and server, plus sample data
+  services/api.ts            Requests to the server
   app/                       Portal: layout, shared UI, forms, drawers, pages
-docs/screenshots/            Images used in this README
+server/
+  app.ts                     Accounts, sessions and the API
+  access.ts                  Who sees and changes what
+  schemas.ts                 Checks on everything the browser sends
+  store.ts                   All database code
+  main.ts                    Starts the server, and the command-line tools
+tests/                       Server tests
 ```
 
 ## Origin and attribution
@@ -108,6 +142,7 @@ This project is based on [Talhaahmd/ClinicManagement](https://github.com/Talhaah
 
 Added because the specification asks for it:
 
+- A real server, database, email login and enforced staff roles. The reference is a browser-only demo.
 - Development server uses port 5178.
 - Payments: date filter and a Clear filters button.
 - Doctor cards: qualifications, experience and a Book button.
@@ -116,7 +151,8 @@ Added because the specification asks for it:
 
 Fixed:
 
-- Production builds showed a blank page when a portal or onboarding address was opened directly. They now show the login page.
+- Production builds showed a blank page when a portal or onboarding address was opened directly. They now show the login page, or the page itself if you're signed in.
+- Production builds dropped the blur behind the see-through panels on the landing page. It now works, and is stronger.
 - A cancelled or no-show appointment could be moved to any time, such as a doctor's break, and then reopened. Moves are now always validated, and reopening respects the buffer.
 - With browser storage blocked, the portal could crash. It now opens and says that changes can't be saved.
 - With damaged saved data, opening an inbox conversation could crash the page.
@@ -127,8 +163,10 @@ Test results are in [TESTING.md](TESTING.md).
 
 ## Known limitations
 
-- Sign-in, Instagram/Zernio and message sending are not implemented.
-- Staff roles are stored but not enforced.
-- Browser storage is not a secure place for real patient records.
+- Instagram and Zernio aren't connected, and no email, SMS or Instagram message is ever sent.
+- Email addresses aren't verified when someone signs up. Set `ALLOW_SIGNUP=false` once your clinics exist if you don't want strangers creating accounts.
+- There is no two-step login, and no screen for the audit log.
+- Each browser loads its whole clinic at once. That suits a clinic with thousands of records, not hundreds of thousands.
+- The database file isn't encrypted by ClinicFlow. Use disk encryption on the server.
 - Terms of Service and Privacy Policy pages are placeholders and need real text.
-- Photos are loaded from Unsplash; check their licences before commercial use.
+- Photos and fonts load from Unsplash and Google. Check the photo licences before commercial use.

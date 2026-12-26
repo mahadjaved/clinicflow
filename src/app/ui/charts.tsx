@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { compact } from "../../services/mockBackend/utils";
+import { compact } from "../../services/clinic/utils";
 import { EmptyState } from "./ui";
 
 export type Series = { name: string; color: string; values: number[] };

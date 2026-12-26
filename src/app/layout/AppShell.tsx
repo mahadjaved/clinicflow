@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { restoreSeedData, useDbProblem } from "../../services/mockBackend/database";
+import { restoreSeedData, useDbProblem } from "../../services/clinic/database";
 import { Btn, LoadingSkeleton, Notice } from "../ui/ui";
 import { Drawer } from "../ui/overlays";
 import { AppHeader } from "./AppHeader";
@@ -50,6 +50,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
             <div className="mb-3"><Notice tone="error">The saved demo data is damaged and wasn’t loaded. Nothing has been overwritten yet. <Btn small className="ml-2" onClick={() => restoreSeedData()}>Restore seed data</Btn></Notice></div>
           )}
           {problem === "unavailable" && <div className="mb-3"><Notice tone="error">Browser storage is blocked, so changes can’t be saved.</Notice></div>}
+          {problem === "offline" && <div className="mb-3"><Notice tone="error">Can’t reach the server. You may be looking at old information, and changes can’t be saved until the connection is back.</Notice></div>}
           {ready ? children : <LoadingSkeleton />}
         </main>
       </div>

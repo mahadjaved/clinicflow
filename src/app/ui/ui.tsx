@@ -1,3 +1,4 @@
+import { useAccess } from "../session";
 import { useId, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from "react";
 
 /* ── Icons: small custom line set, no icon library ───────────────────── */
@@ -46,8 +47,10 @@ const VARIANTS = {
 };
 
 export function Btn({
-  variant = "secondary", icon, loading, small, className = "", children, type = "button", disabled, ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: keyof typeof VARIANTS; icon?: IconName; loading?: boolean; small?: boolean }) {
+  variant = "secondary", icon, loading, small, className = "", children, type = "button", disabled, needs, ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: keyof typeof VARIANTS; icon?: IconName; loading?: boolean; small?: boolean; /** Hidden from people whose role can’t run this command. */ needs?: string }) {
+  const { may } = useAccess();
+  if (needs && !may(needs)) return null;
   return (
     <button
       type={type}

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { navigate } from "../../router";
-import { markNotificationsRead } from "../../services/mockBackend/settingsService";
-import { formatStamp } from "../../services/mockBackend/utils";
+import { markNotificationsRead } from "../../services/clinic/settingsService";
+import { formatStamp } from "../../services/clinic/utils";
 import { endDemoSession } from "../access";
+import { signOut, useAccess } from "../session";
 import { useDialogs } from "../actions";
 import { useAction } from "../ui/overlays";
 import { Btn, Icon, Input, PatientAvatar } from "../ui/ui";
@@ -32,16 +33,22 @@ export function AppHeader({ onMenu }: { onMenu: () => void }) {
   const { db, today } = data;
   const { open } = useDialogs();
   const { run } = useAction();
+  const { live, opens } = useAccess();
   const [query, setQuery] = useState("");
   const results = query.trim() ? db.patients.filter((p) => `${p.name} ${p.phone} ${p.id}`.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 6) : [];
   const due = db.settings.notifications.followUpReminder ? db.leads.filter((l) => l.followUpDate && l.followUpDate <= today && l.status !== "Lost" && !l.patientId) : [];
   const unread = db.notifications.filter((n) => !n.read).length + due.length;
+  const leave = async () => {
+    if (live) await signOut();
+    else endDemoSession();
+    navigate("/login");
+  };
   const go = (href: string) => { setQuery(""); navigate(href); };
 
   return (
     <header className="sticky top-0 z-20 flex h-[64px] items-center gap-2 border-b border-ink/8 bg-white/90 px-3 backdrop-blur-md sm:px-5">
       <button type="button" onClick={onMenu} aria-label="Toggle navigation" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-paper hover:bg-mist"><Icon name="menu" /></button>
-      <form role="search" className="relative min-w-0 max-w-sm flex-1" onSubmit={(e) => { e.preventDefault(); if (results[0]) go(`/app/patients/${results[0].id}`); }}>
+      {opens("/app/patients") && <form role="search" className="relative min-w-0 max-w-sm flex-1" onSubmit={(e) => { e.preventDefault(); if (results[0]) go(`/app/patients/${results[0].id}`); }}>
         <Input type="search" aria-label="Find a patient" placeholder="Find a patient…" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQuery("")} />
         {query.trim() && (
           <ul className="absolute inset-x-0 top-12 z-40 rounded-2xl border border-ink/10 bg-white p-1.5 shadow-2xl shadow-ink/15">
@@ -49,10 +56,10 @@ export function AppHeader({ onMenu }: { onMenu: () => void }) {
             {!results.length && <li className="px-3 py-2 text-xs text-ink/50">No patients found</li>}
           </ul>
         )}
-      </form>
+      </form>}
       <div className="ml-auto flex items-center gap-2">
-        <span className="rounded-full bg-lime px-2 py-1.5 max-[359px]:hidden text-[10px] font-semibold whitespace-nowrap md:px-3 md:text-[11px]" title="Sample data stored in this browser. No sign-in has taken place.">Demo<span className="hidden md:inline"> Mode · sample data</span></span>
-        <Btn variant="primary" icon="plus" onClick={() => open({ kind: "booking" })} aria-label="Book appointment"><span className="hidden sm:inline">Book</span></Btn>
+        {!live && <span className="rounded-full bg-lime px-2 py-1.5 max-[359px]:hidden text-[10px] font-semibold whitespace-nowrap md:px-3 md:text-[11px]" title="Sample data stored in this browser. No sign-in has taken place.">Demo<span className="hidden md:inline"> Mode · sample data</span></span>}
+        <Btn needs="createAppointment" variant="primary" icon="plus" onClick={() => open({ kind: "booking" })} aria-label="Book appointment"><span className="hidden sm:inline">Book</span></Btn>
         <Menu label={`Notifications${unread ? `, ${unread} unread` : ""}`} button={<><Icon name="bell" />{unread > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-lime px-1 text-[10px] font-bold">{unread}</span>}</>}>
           {(close) => (
             <>
@@ -66,11 +73,11 @@ export function AppHeader({ onMenu }: { onMenu: () => void }) {
         <Menu label="Account menu" button={<PatientAvatar name={db.settings.account.name} size="h-10 w-10 text-xs" />}>
           {(close) => (
             <>
-              <div className="px-3 py-2"><p className="text-sm font-semibold">{db.settings.account.name}</p><p className="text-xs text-ink/50">{db.settings.account.role} · demo profile</p></div>
+              <div className="px-3 py-2"><p className="text-sm font-semibold">{db.settings.account.name}</p><p className="text-xs text-ink/50">{live ? `${db.settings.account.role} · ${db.settings.clinic.name}` : `${db.settings.account.role} · demo profile`}</p></div>
               <a href="/app/settings?tab=Account" onClick={close} className="block rounded-xl px-3 py-2 text-[13px] hover:bg-paper">Account settings</a>
-              <a href="/onboarding/clinic" onClick={close} className="block rounded-xl px-3 py-2 text-[13px] hover:bg-paper">Preview onboarding</a>
+              {(!live || (opens("/onboarding/clinic") && !db.onboarding.completed)) && <a href="/onboarding/clinic" onClick={close} className="block rounded-xl px-3 py-2 text-[13px] hover:bg-paper">{live ? "Finish clinic setup" : "Preview onboarding"}</a>}
               <a href="/" onClick={close} className="block rounded-xl px-3 py-2 text-[13px] hover:bg-paper">Marketing website</a>
-              <button type="button" onClick={() => { endDemoSession(); navigate("/login"); }} className="block w-full rounded-xl px-3 py-2 text-left text-[13px] hover:bg-paper">Log out of demo</button>
+              <button type="button" onClick={() => void run(leave)} className="block w-full rounded-xl px-3 py-2 text-left text-[13px] hover:bg-paper">{live ? "Log out" : "Log out of demo"}</button>
             </>
           )}
         </Menu>

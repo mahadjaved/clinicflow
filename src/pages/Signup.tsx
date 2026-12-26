@@ -1,6 +1,10 @@
+import { useState } from "react";
 import AuthCard from "../components/auth/AuthCard";
 import AuthLayout from "../components/auth/AuthLayout";
-import { signupWithInstagram } from "../services/authService";
+import AuthField from "../components/auth/AuthField";
+import AuthMessage from "../components/auth/AuthMessage";
+import { useSession } from "../app/session";
+import { signup } from "../services/authService";
 
 const WORKSPACE = (
   <div className="glass rounded-3xl p-2.5 text-ink shadow-2xl shadow-black/20">
@@ -21,6 +25,10 @@ const WORKSPACE = (
 );
 
 export default function Signup() {
+  const open = useSession().signup;
+  const [v, setV] = useState({ clinicName: "", name: "", email: "", password: "" });
+  const field = (key: keyof typeof v) => ({ name: key, value: v[key], required: true, onChange: (e: { target: { value: string } }) => setV((x) => ({ ...x, [key]: e.target.value })) });
+
   return (
     <AuthLayout
       visual={{
@@ -38,14 +46,28 @@ export default function Signup() {
       }}
     >
       <AuthCard
+        leaveIfSignedIn
         title="Start managing your clinic."
-        description="Create your ClinicFlow workspace and bring your clinic operations into one place."
-        buttonLabel="Sign up with Instagram"
-        authenticate={signupWithInstagram}
-        switchPrompt="Already have an account?"
-        switchLabel="Log in"
-        switchHref="/login"
-      />
+        description="Create your clinic’s workspace. You’ll be its admin and can add your team next."
+        notice={!open && <AuthMessage title="Sign-ups are closed">New clinics can’t register right now. If you work at a clinic that uses ClinicFlow, ask its admin for a login link.</AuthMessage>}
+        submitLabel="Create clinic"
+        busyLabel="Creating your clinic…"
+        onSubmit={() => signup(v)}
+        destination="/onboarding/clinic"
+        instagramLabel="Sign up with Instagram"
+        footnote={
+          <p className="mt-4 text-center text-xs leading-relaxed text-ink/55">
+            By continuing, you agree to ClinicFlow’s <a href="/terms" className="font-medium text-ink underline underline-offset-2">Terms of Service</a> and{" "}
+            <a href="/privacy" className="font-medium text-ink underline underline-offset-2">Privacy Policy</a>.
+          </p>
+        }
+        switcher={{ prompt: "Already have an account?", label: "Log in", href: "/login" }}
+      >
+        <AuthField label="Clinic name" autoComplete="organization" {...field("clinicName")} />
+        <AuthField label="Your name" autoComplete="name" {...field("name")} />
+        <AuthField label="Email" type="email" autoComplete="username" {...field("email")} />
+        <AuthField label="Password" type="password" autoComplete="new-password" minLength={10} hint="At least 10 characters." {...field("password")} />
+      </AuthCard>
     </AuthLayout>
   );
 }

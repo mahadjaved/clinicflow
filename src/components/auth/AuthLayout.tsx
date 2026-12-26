@@ -17,7 +17,7 @@ function Wordmark() {
       <LogoMark />
       <span className="leading-none">
         <span className="block text-[19px] font-semibold tracking-[-0.04em]">ClinicFlow</span>
-        <span className="mt-1 block text-[10px] opacity-60">Clinic Management, Simplified</span>
+        <span className="mt-1 block text-[10px] opacity-75">Clinic Management, Simplified</span>
       </span>
     </a>
   );
@@ -33,7 +33,7 @@ export default function AuthLayout({ visual, children }: { visual: AuthVisual; c
       >
         <div className="absolute inset-0 bg-[linear-gradient(to_top,rgb(10_12_12/0.88)_0%,rgb(10_12_12/0.4)_50%,rgb(10_12_12/0.2)_75%,rgb(10_12_12/0.55)_100%)]" />
         <div className="relative flex items-start justify-between gap-4 p-4 sm:p-6">
-          <div className="rounded-2xl bg-white/90 py-2 pl-2 pr-4 text-ink backdrop-blur-md">
+          <div className="rounded-2xl glass py-2 pl-2 pr-4 text-ink">
             <Wordmark />
           </div>
         </div>

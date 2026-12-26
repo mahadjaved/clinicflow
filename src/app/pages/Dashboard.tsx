@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { navigate } from "../../router";
-import { availability } from "../../services/mockBackend/doctorService";
-import { outstandingFor } from "../../services/mockBackend/paymentService";
-import { revenueIn, expensesIn } from "../../services/mockBackend/reportService";
-import { addDays, addMonths, endOfMonth, formatStamp, formatTime, startOfMonth, startOfWeek, sum } from "../../services/mockBackend/utils";
+import { availability } from "../../services/clinic/doctorService";
+import { outstandingFor } from "../../services/clinic/paymentService";
+import { revenueIn, expensesIn } from "../../services/clinic/reportService";
+import { addDays, addMonths, endOfMonth, formatStamp, formatTime, startOfMonth, startOfWeek, sum } from "../../services/clinic/utils";
 import { useDialogs } from "../actions";
 import { BarChart } from "../ui/charts";
 import { Btn, Card, CardTitle, ChartCard, EmptyState, PageHeader, Person, StatCard, StatusBadge, Tabs } from "../ui/ui";
+import { useAccess } from "../session";
 import { useData } from "../useData";
 
 const more = (href: string, label = "View all") => <a href={href} className="text-xs font-semibold underline underline-offset-2">{label}</a>;
@@ -16,6 +17,7 @@ export function Dashboard() {
   const data = useData();
   const { db, today } = data;
   const { open } = useDialogs();
+  const { live: signedIn, may, opens, sees } = useAccess();
   const [period, setPeriod] = useState<"Daily" | "Weekly" | "Monthly">("Daily");
 
   const todays = db.appointments.filter((a) => a.date === today).sort((a, b) => a.time.localeCompare(b.time));
@@ -50,34 +52,34 @@ export function Dashboard() {
   const attention = [
     followUps.length && { href: "/app/instagram-leads?filter=due", text: `${followUps.length} lead follow-up${followUps.length > 1 ? "s" : ""} due` },
     newLeads.length && { href: "/app/instagram-leads?status=New", text: `${newLeads.length} new inquir${newLeads.length > 1 ? "ies" : "y"} waiting for a reply` },
-    unconfirmed.length && { href: "/app/appointments?view=Upcoming", text: `${unconfirmed.length} appointment${unconfirmed.length > 1 ? "s" : ""} to confirm today or tomorrow` },
-    stale.length && { href: "/app/appointments", text: `${stale.length} past appointment${stale.length > 1 ? "s" : ""} still need an outcome` },
-    owing.length && { href: "/app/payments?tab=Open%20balances", text: `${owing.length} completed visits with a balance (${data.money(outstanding)})` },
+    may("setAppointmentStatus") && unconfirmed.length && { href: "/app/appointments?view=Upcoming", text: `${unconfirmed.length} appointment${unconfirmed.length > 1 ? "s" : ""} to confirm today or tomorrow` },
+    may("setAppointmentStatus") && stale.length && { href: "/app/appointments", text: `${stale.length} past appointment${stale.length > 1 ? "s" : ""} still need an outcome` },
+    opens("/app/payments") && owing.length && { href: "/app/payments?tab=Open%20balances", text: `${owing.length} completed visits with a balance (${data.money(outstanding)})` },
   ].filter(Boolean) as { href: string; text: string }[];
 
   return (
     <>
       <PageHeader title="Dashboard" description={`${db.settings.clinic.name} · ${data.date(today, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}`} />
       <div className="mb-2 flex flex-wrap gap-2">
-        <Btn variant="primary" icon="plus" onClick={() => open({ kind: "patient" })}>Add Patient</Btn>
-        <Btn icon="plus" onClick={() => open({ kind: "doctor" })}>Add Doctor</Btn>
-        <Btn variant="accent" icon="calendar" onClick={() => open({ kind: "booking" })}>Book Appointment</Btn>
-        <Btn icon="expenses" onClick={() => open({ kind: "expense" })}>Add Expense</Btn>
-        <Btn icon="calendar" onClick={() => navigate("/app/calendar")}>View Calendar</Btn>
+        <Btn needs="createPatient" variant="primary" icon="plus" onClick={() => open({ kind: "patient" })}>Add Patient</Btn>
+        <Btn needs="saveDoctor" icon="plus" onClick={() => open({ kind: "doctor" })}>Add Doctor</Btn>
+        <Btn needs="createAppointment" variant="accent" icon="calendar" onClick={() => open({ kind: "booking" })}>Book Appointment</Btn>
+        <Btn needs="saveExpense" icon="expenses" onClick={() => open({ kind: "expense" })}>Add Expense</Btn>
+        {opens("/app/calendar") && <Btn icon="calendar" onClick={() => navigate("/app/calendar")}>View Calendar</Btn>}
       </div>
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-3 2xl:grid-cols-6">
-        <StatCard label="Total Patients" value={db.patients.length} href="/app/patients" change={{ delta: newThisMonth, text: `${newThisMonth} new this month` }} />
-        <StatCard label="Today’s Appointments" value={live.length} href="/app/appointments?view=Today" note={`${live.filter((a) => a.status === "Completed").length} completed`} change={{ delta: live.length - lastWeek, text: signed(live.length - lastWeek, "vs last week") }} />
-        <StatCard label="Active Doctors" value={active} href="/app/doctors" note={`of ${db.doctors.length} on the team`} />
-        <StatCard accent label="Revenue This Month" value={data.money(revenue)} href="/app/finance" note={`Expenses ${data.money(expensesIn(db, month))}`} change={prevRevenue ? { delta: revenueChange, text: `${Math.abs(revenueChange)}% vs same days last month` } : undefined} />
-        <StatCard label="Outstanding Payments" value={data.money(outstanding)} href="/app/payments?tab=Open%20balances" note={`${owing.length} completed visits unpaid or partial`} />
-        <StatCard label="New Instagram Leads" value={newLeads.length} href="/app/instagram-leads?status=New" note="Demo data" change={{ delta: leadsThisWeek - leadsPriorWeek, text: `${leadsThisWeek} received in 7 days` }} />
+        <StatCard label="Total Patients" value={db.patients.length} href={opens("/app/patients") ? "/app/patients" : undefined} change={{ delta: newThisMonth, text: `${newThisMonth} new this month` }} />
+        <StatCard label="Today’s Appointments" value={live.length} href={opens("/app/appointments") ? "/app/appointments?view=Today" : undefined} note={`${live.filter((a) => a.status === "Completed").length} completed`} change={{ delta: live.length - lastWeek, text: signed(live.length - lastWeek, "vs last week") }} />
+        <StatCard label="Active Doctors" value={active} href={opens("/app/doctors") ? "/app/doctors" : undefined} note={`of ${db.doctors.length} on the team`} />
+        {sees("payments") && <StatCard accent label="Revenue This Month" value={data.money(revenue)} href={opens("/app/finance") ? "/app/finance" : undefined} note={sees("expenses") ? `Expenses ${data.money(expensesIn(db, month))}` : undefined} change={prevRevenue ? { delta: revenueChange, text: `${Math.abs(revenueChange)}% vs same days last month` } : undefined} />}
+        {sees("payments") && <StatCard label="Outstanding Payments" value={data.money(outstanding)} href={opens("/app/payments") ? "/app/payments?tab=Open%20balances" : undefined} note={`${owing.length} completed visits unpaid or partial`} />}
+        {sees("leads") && <StatCard label="New Instagram Leads" value={newLeads.length} href="/app/instagram-leads?status=New" note={signedIn ? undefined : "Demo data"} change={{ delta: leadsThisWeek - leadsPriorWeek, text: `${leadsThisWeek} received in 7 days` }} />}
       </div>
 
       <div className="mt-2 grid grid-cols-1 gap-2 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <CardTitle title="Today’s Schedule" hint={`${todays.length} appointments`} action={more("/app/appointments?view=Today")} />
+          <CardTitle title="Today’s Schedule" hint={`${todays.length} appointments`} action={opens("/app/appointments") && more("/app/appointments?view=Today")} />
           {todays.length ? (
             <ul className="max-h-[420px] divide-y divide-ink/6 overflow-y-auto">
               {todays.map((a) => (
@@ -92,7 +94,7 @@ export function Dashboard() {
                 </li>
               ))}
             </ul>
-          ) : <EmptyState title="Nothing booked today" action={<Btn onClick={() => open({ kind: "booking", date: today })}>Book an appointment</Btn>} />}
+          ) : <EmptyState title="Nothing booked today" action={<Btn needs="createAppointment" onClick={() => open({ kind: "booking", date: today })}>Book an appointment</Btn>} />}
         </Card>
         <Card>
           <CardTitle title="Needs your attention" />
@@ -108,29 +110,29 @@ export function Dashboard() {
             { name: "Missed", color: "#d9d6ce", values: week.map((d) => db.appointments.filter((a) => a.date === d && (a.status === "Cancelled" || a.status === "No-show")).length) },
           ]} />
         </ChartCard>
-        <ChartCard className="xl:col-span-2" title="Revenue Overview" hint={`Recorded payments: ${data.money(sum(buckets, (b) => revenueIn(db, b)))}`} action={<Tabs label="Revenue period" tabs={["Daily", "Weekly", "Monthly"] as const} value={period} onChange={setPeriod} />}>
+        {sees("payments") && <ChartCard className="xl:col-span-2" title="Revenue Overview" hint={`Recorded payments: ${data.money(sum(buckets, (b) => revenueIn(db, b)))}`} action={<Tabs label="Revenue period" tabs={["Daily", "Weekly", "Monthly"] as const} value={period} onChange={setPeriod} />}>
           <BarChart labels={buckets.map((b) => b.label)} format={data.money} series={[{ name: "Revenue", color: "#141413", values: buckets.map((b) => revenueIn(db, b)) }]} />
-        </ChartCard>
+        </ChartCard>}
 
-        <Card>
+        {opens("/app/patients") && <Card>
           <CardTitle title="Recent Patients" action={more("/app/patients")} />
           {db.patients.length ? <ul className="space-y-1">{[...db.patients].sort((a, b) => b.registeredOn.localeCompare(a.registeredOn) || b.id.localeCompare(a.id)).slice(0, 5).map((p) => (
             <li key={p.id}><a href={`/app/patients/${p.id}`} className="flex items-center justify-between gap-2 rounded-xl p-1.5 hover:bg-paper"><Person name={p.name} sub={p.source} /><span className="shrink-0 text-[11px] text-ink/50">{data.date(p.registeredOn, { day: "numeric", month: "short" })}</span></a></li>
           ))}</ul> : <EmptyState title="No patients yet" />}
-        </Card>
-        <Card>
-          <CardTitle title="Incoming Leads" hint="Mock Instagram inquiries" action={more("/app/instagram-leads")} />
+        </Card>}
+        {sees("leads") && <Card>
+          <CardTitle title="Incoming Leads" hint={signedIn ? undefined : "Mock Instagram inquiries"} action={more("/app/instagram-leads")} />
           {db.leads.length ? <ul className="space-y-1">{[...db.leads].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)).slice(0, 5).map((l) => (
             <li key={l.id}><button type="button" onClick={() => open({ kind: "lead", id: l.id })} className="flex w-full items-center justify-between gap-2 rounded-xl p-1.5 text-left hover:bg-paper"><Person name={l.name} sub={l.inquiry} /><span className="shrink-0 text-right"><StatusBadge status={l.status === "Converted to Patient" ? "Completed" : l.status} /><span className="mt-1 block text-[10px] text-ink/45">{formatStamp(l.receivedAt)}</span></span></button></li>
           ))}</ul> : <EmptyState title="No leads yet" />}
-        </Card>
-        <Card>
+        </Card>}
+        {opens("/app/doctors") && <Card>
           <CardTitle title="Doctor Availability" hint="Right now" action={more("/app/doctors")} />
           {db.doctors.length ? <ul className="max-h-[300px] space-y-1 overflow-y-auto">{db.doctors.map((d) => {
             const now = availability(db, d);
             return <li key={d.id}><a href={`/app/doctors/${d.id}`} className="flex items-center justify-between gap-2 rounded-xl p-1.5 hover:bg-paper"><Person name={d.name} photo={d.photo} sub={now.detail || d.specialty} /><StatusBadge status={now.state} /></a></li>;
-          })}</ul> : <EmptyState title="No doctors yet" action={<Btn onClick={() => open({ kind: "doctor" })}>Add doctor</Btn>} />}
-        </Card>
+          })}</ul> : <EmptyState title="No doctors yet" action={<Btn needs="saveDoctor" onClick={() => open({ kind: "doctor" })}>Add doctor</Btn>} />}
+        </Card>}
       </div>
     </>
   );

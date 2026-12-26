@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { navigate } from "../../router";
-import { addNote, deleteNote, deletePatient, deleteRecord, patientSummary } from "../../services/mockBackend/patientService";
-import { GENDERS, PATIENT_SOURCES, PATIENT_STATUSES, type Patient } from "../../services/mockBackend/types";
-import { ageOn, formatStamp } from "../../services/mockBackend/utils";
+import { addNote, deleteNote, deletePatient, deleteRecord, patientSummary } from "../../services/clinic/patientService";
+import { GENDERS, PATIENT_SOURCES, PATIENT_STATUSES, type Patient } from "../../services/clinic/types";
+import { ageOn, formatStamp } from "../../services/clinic/utils";
 import { useDialogs } from "../actions";
 import { downloadCsv } from "../files";
 import { useAction, useConfirm } from "../ui/overlays";
 import { DataTable, NoMatches } from "../ui/DataTable";
 import { Btn, Card, CardTitle, EmptyState, Facts, FilterDropdown, Notice, PageHeader, Person, SearchBar, StatCard, StatusBadge, Tabs, Textarea, Toolbar } from "../ui/ui";
+import { useAccess } from "../session";
 import { useData } from "../useData";
 import { AppointmentTable } from "./Appointments";
 import { PaymentTable } from "./Finance";
@@ -35,7 +36,7 @@ export function Patients() {
   return (
     <>
       <PageHeader title="Patients" description={`${db.patients.length} patients${rows.length !== db.patients.length ? ` · ${rows.length} shown` : ""}`}
-        actions={<><Btn icon="download" disabled={!rows.length} onClick={exportRows}>Export CSV</Btn><Btn variant="primary" icon="plus" onClick={() => open({ kind: "patient" })}>Add Patient</Btn></>} />
+        actions={<><Btn icon="download" disabled={!rows.length} onClick={exportRows}>Export CSV</Btn><Btn needs="createPatient" variant="primary" icon="plus" onClick={() => open({ kind: "patient" })}>Add Patient</Btn></>} />
       <Card>
         <Toolbar>
           <SearchBar value={q} onChange={setQ} placeholder="Search name, ID, phone or email" />
@@ -45,7 +46,7 @@ export function Patients() {
           <FilterDropdown label="Source" value={source} onChange={setSource} options={PATIENT_SOURCES} />
         </Toolbar>
         <DataTable<Patient> label="Patients" rows={rows} resetKey={q + status + doctor + gender + source} initialSort={{ column: "Patient ID", desc: true }} onRowClick={(p) => navigate(`/app/patients/${p.id}`)}
-          empty={db.patients.length ? <NoMatches /> : <EmptyState title="No patients yet" text="Register your first patient to get started." action={<Btn variant="primary" onClick={() => open({ kind: "patient" })}>Add Patient</Btn>} />}
+          empty={db.patients.length ? <NoMatches /> : <EmptyState title="No patients yet" text="Register your first patient to get started." action={<Btn needs="createPatient" variant="primary" onClick={() => open({ kind: "patient" })}>Add Patient</Btn>} />}
           columns={[
             { header: "Patient ID", cell: (p) => <span className="text-ink/60">{p.id}</span>, sort: (p) => p.id },
             { header: "Patient Name", cell: (p) => <a href={`/app/patients/${p.id}`}><Person name={p.name} /></a>, sort: (p) => p.name },
@@ -73,6 +74,8 @@ export function PatientDetail({ id }: { id: string }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Overview");
   const [note, setNote] = useState("");
   const p = data.patient(id);
+  const { sees } = useAccess();
+  const tabs = TABS.filter((t) => (t === "Medical Records" ? sees("records") : t === "Payments" ? sees("payments") : true));
   if (!p) return <EmptyState title="Patient not found" action={<a href="/app/patients" className="text-sm underline">Back to patients</a>} />;
 
   const s = patientSummary(db, id);
@@ -91,20 +94,20 @@ export function PatientDetail({ id }: { id: string }) {
       <PageHeader back={{ href: "/app/patients", label: "All patients" }} title={p.name}
         description={<span className="flex flex-wrap items-center gap-x-3 gap-y-1">{p.id}<span>{p.phone}</span>{p.email && <span className="break-all">{p.email}</span>}<span>{data.doctorName(p.doctorId)}</span><StatusBadge status={p.status} /></span>}
         actions={<>
-          <Btn onClick={() => open({ kind: "patient", id })}>Edit Patient</Btn>
-          <Btn variant="primary" onClick={() => open({ kind: "booking", patientId: id, doctorId: p.doctorId || undefined })}>Book Appointment</Btn>
-          <Btn onClick={() => open({ kind: "record", patientId: id })}>Add Visit</Btn>
-          <Btn variant="accent" onClick={() => open({ kind: "payment", patientId: id })}>Add Payment</Btn>
+          <Btn needs="updatePatient" onClick={() => open({ kind: "patient", id })}>Edit Patient</Btn>
+          <Btn needs="createAppointment" variant="primary" onClick={() => open({ kind: "booking", patientId: id, doctorId: p.doctorId || undefined })}>Book Appointment</Btn>
+          <Btn needs="saveRecord" onClick={() => open({ kind: "record", patientId: id })}>Add Visit</Btn>
+          <Btn needs="savePayment" variant="accent" onClick={() => open({ kind: "payment", patientId: id })}>Add Payment</Btn>
         </>} />
-      <div className="mb-2"><Tabs label="Patient sections" tabs={TABS} value={tab} onChange={setTab} /></div>
+      <div className="mb-2"><Tabs label="Patient sections" tabs={tabs} value={tab} onChange={setTab} /></div>
 
       {tab === "Overview" && (
         <div className="grid grid-cols-1 gap-2 lg:grid-cols-3">
           <div className="grid grid-cols-2 gap-2 lg:col-span-3 lg:grid-cols-4">
             <StatCard label="Total visits" value={s.visits} note="Completed appointments" />
             <StatCard label="Last visit" value={s.lastVisit ? data.date(s.lastVisit, { day: "numeric", month: "short" }) : "—"} />
-            <StatCard label="Total billed" value={data.money(s.billed)} note="Completed visits" />
-            <StatCard accent={s.outstanding > 0} label="Outstanding balance" value={data.money(s.outstanding)} />
+            {sees("payments") && <StatCard label="Total billed" value={data.money(s.billed)} note="Completed visits" />}
+            {sees("payments") && <StatCard accent={s.outstanding > 0} label="Outstanding balance" value={data.money(s.outstanding)} />}
           </div>
           <Card className="lg:col-span-2">
             <CardTitle title="Patient information" />
@@ -113,21 +116,21 @@ export function PatientDetail({ id }: { id: string }) {
           <Card>
             <CardTitle title="Medical information" hint="Entered by clinic staff" />
             <Facts items={[["History", p.medicalHistory], ["Allergies", p.allergies], ["Conditions", p.conditions], ["Notes", p.notes]]} />
-            <Btn small variant="ghost" className="mt-4 text-[#97201a]" disabled={busy} onClick={remove}>Delete patient</Btn>
+            <Btn needs="deletePatient" small variant="ghost" className="mt-4 text-[#97201a]" disabled={busy} onClick={remove}>Delete patient</Btn>
           </Card>
         </div>
       )}
-      {tab === "Appointments" && <Card><AppointmentTable rows={s.appointments} hide="Patient" empty={<EmptyState title="No appointments yet" action={<Btn onClick={() => open({ kind: "booking", patientId: id })}>Book Appointment</Btn>} />} /></Card>}
+      {tab === "Appointments" && <Card><AppointmentTable rows={s.appointments} hide="Patient" empty={<EmptyState title="No appointments yet" action={<Btn needs="createAppointment" onClick={() => open({ kind: "booking", patientId: id })}>Book Appointment</Btn>} />} /></Card>}
       {tab === "Medical Records" && (
         <Card>
-          <CardTitle title="Visit records" hint="Entered and managed by authorised clinic staff" action={<Btn small variant="primary" icon="plus" onClick={() => open({ kind: "record", patientId: id })}>Add Visit</Btn>} />
+          <CardTitle title="Visit records" hint="Entered and managed by authorised clinic staff" action={<Btn needs="saveRecord" small variant="primary" icon="plus" onClick={() => open({ kind: "record", patientId: id })}>Add Visit</Btn>} />
           {records.length ? <ul className="space-y-2">{records.map((r) => (
             <li key={r.id} className="rounded-2xl border border-ink/10 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm font-semibold">{data.date(r.date)} · {data.doctorName(r.doctorId)}</p>
                 <span className="flex gap-1.5">
-                  <Btn small onClick={() => open({ kind: "record", patientId: id, id: r.id })}>Edit</Btn>
-                  <Btn small onClick={async () => { if (await confirm({ title: "Delete visit record?", message: "This can’t be undone.", confirmLabel: "Delete record", danger: true })) await run(() => deleteRecord(r.id), "Record deleted."); }}>Delete</Btn>
+                  <Btn needs="saveRecord" small onClick={() => open({ kind: "record", patientId: id, id: r.id })}>Edit</Btn>
+                  <Btn needs="deleteRecord" small onClick={async () => { if (await confirm({ title: "Delete visit record?", message: "This can’t be undone.", confirmLabel: "Delete record", danger: true })) await run(() => deleteRecord(r.id), "Record deleted."); }}>Delete</Btn>
                 </span>
               </div>
               <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -143,7 +146,7 @@ export function PatientDetail({ id }: { id: string }) {
             {([["Total billed", s.billed], ["Paid", s.paid], ["Outstanding", s.outstanding]] as const).map(([k, v]) => <div key={k} className="rounded-2xl bg-paper p-3"><p className="text-xs text-ink/55">{k}</p><p className="mt-1 text-xl font-medium tracking-[-0.03em]">{data.money(v)}</p></div>)}
           </div>
           {s.paid > s.billed - s.outstanding && <div className="mb-3"><Notice>Includes {data.money(s.paid - (s.billed - s.outstanding))} received for visits that aren’t completed yet. It doesn’t reduce other balances.</Notice></div>}
-          <CardTitle title="Payment history" action={<Btn small variant="primary" icon="plus" onClick={() => open({ kind: "payment", patientId: id })}>Add Payment</Btn>} />
+          <CardTitle title="Payment history" action={<Btn needs="savePayment" small variant="primary" icon="plus" onClick={() => open({ kind: "payment", patientId: id })}>Add Payment</Btn>} />
           <PaymentTable rows={payments} hidePatient empty={<EmptyState title="No payments recorded" />} />
         </Card>
       )}

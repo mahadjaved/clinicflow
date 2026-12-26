@@ -1,6 +1,10 @@
+import { useState } from "react";
 import AuthCard from "../components/auth/AuthCard";
 import AuthLayout from "../components/auth/AuthLayout";
-import { loginWithInstagram } from "../services/authService";
+import AuthField from "../components/auth/AuthField";
+import AuthMessage from "../components/auth/AuthMessage";
+import { useSession } from "../app/session";
+import { login } from "../services/authService";
 
 const APPOINTMENT = (
   <div className="glass rounded-3xl p-2.5 text-ink shadow-2xl shadow-black/20">
@@ -19,6 +23,11 @@ const APPOINTMENT = (
 );
 
 export default function Login() {
+  const { signup } = useSession();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [ended] = useState(() => new URLSearchParams(window.location.search).has("ended"));
+
   return (
     <AuthLayout
       visual={{
@@ -36,14 +45,21 @@ export default function Login() {
       }}
     >
       <AuthCard
+        leaveIfSignedIn
         title="Welcome back."
-        description="Your clinic, your patients, your operations — everything in one place."
-        buttonLabel="Continue with Instagram"
-        authenticate={loginWithInstagram}
-        switchPrompt="New to ClinicFlow?"
-        switchLabel="Sign up"
-        switchHref="/signup"
-      />
+        description="Your clinic, your patients, your operations, all in one place."
+        notice={ended && <AuthMessage title="You’ve been signed out">Log in again to carry on where you left off.</AuthMessage>}
+        submitLabel="Log in"
+        busyLabel="Logging in…"
+        onSubmit={() => login(email, password)}
+        destination="/app/dashboard"
+        instagramLabel="Continue with Instagram"
+        footnote={<p className="mt-4 text-center text-xs leading-relaxed text-ink/55">Forgot your password? Ask your clinic’s admin for a new login link.</p>}
+        switcher={signup ? { prompt: "New to ClinicFlow?", label: "Sign up", href: "/signup" } : undefined}
+      >
+        <AuthField label="Email" type="email" name="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <AuthField label="Password" type="password" name="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+      </AuthCard>
     </AuthLayout>
   );
 }

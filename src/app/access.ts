@@ -1,11 +1,6 @@
 /**
- * DEMO MODE. Authentication isn't connected, so the app is reachable only
- * through this development-only switch. It is not a login: no identity exists.
- *
- * Production builds don't include the app at all (see Root.tsx).
- * TODO(integration): when real sign-in works, replace these checks with
- * `await getCurrentUser()` from services/authService, enforce access on the
- * server, and send new signups to /onboarding/clinic.
+ * DEMO MODE, for development only: opens the portal with fictional data kept in
+ * this browser. It is not a login. Production builds always need a real one.
  */
 const KEY = "clinicflow_demo_session";
 

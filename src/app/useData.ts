@@ -1,7 +1,7 @@
 import { useMemo } from "react";
-import { useDb } from "../services/mockBackend/database";
-import { paidByAppointment } from "../services/mockBackend/paymentService";
-import { formatDate, money, nowIn } from "../services/mockBackend/utils";
+import { useDb } from "../services/clinic/database";
+import { paidByAppointment } from "../services/clinic/paymentService";
+import { formatDate, money, nowIn } from "../services/clinic/utils";
 
 /** The store plus the lookups nearly every screen needs. */
 export function useData() {
